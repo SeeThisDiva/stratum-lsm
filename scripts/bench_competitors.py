@@ -2,7 +2,7 @@
 """Phase 8 Head-to-Head Competitor Benchmark Runner (RocksDB & LMDB).
 
 Uses the exact same XorShift64 seed (0x5EED_BEEF_2026_0008), 16-byte keys,
-256-byte values, and workload shapes as `src/bin/phase8_bench.rs`, enforcing
+256-byte values, and workload shapes as `src/bin/bench.rs`, enforcing
 `.lsm-scratch` sentinel safety for all temporary benchmark directories.
 """
 

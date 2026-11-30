@@ -1,6 +1,6 @@
 # Benchmarks & Honest Analysis of Losses
 
-All benchmarks use deterministic `XorShift64` workloads (`16`-byte keys, `256`-byte values = `272` logical bytes/entry) via `phase8_bench` (`CountingFs` barrier and byte-level `WAF`/`SAF` telemetry) and `scripts/bench_competitors.py` (RocksDB via `rocksdict`, LMDB via `lmdb`).
+All benchmarks use deterministic `XorShift64` workloads (`16`-byte keys, `256`-byte values = `272` logical bytes/entry) via `bench` (`CountingFs` barrier and byte-level `WAF`/`SAF` telemetry) and `scripts/bench_competitors.py` (RocksDB via `rocksdict`, LMDB via `lmdb`).
 
 > **Environment & Parity Caveats:**
 > - Baseline numbers below were measured on **Windows 11 (`x86_64`) NTFS** (`scripts/run_wsl2_benchmarks.sh` targets native Linux `ext4`).

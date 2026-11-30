@@ -52,6 +52,6 @@ After every crash and reopen, `ReferenceOracle` (`BTreeMap` sharing zero engine 
 
 ```bash
 cargo test --release
-cargo run --release --bin phase7_sim_fuzzer -- --cycles 20000 --mutation-check
-cargo run --release --bin phase7_kill_fuzzer -- --cycles 100
+cargo run --release --bin fuzz_sim -- --cycles 20000 --mutation-check
+cargo run --release --bin fuzz_kill -- --cycles 100
 ```

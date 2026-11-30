@@ -15,10 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use stratum_lsm::{
-    CompactionOptions, CountingFs, IoTelemetrySnapshot, LsmEngine, ScratchDir, WalSyncPolicy,
-    XorShift64,
-};
+#[allow(unused_imports)]
+use stratum_lsm::testing::*;
+use stratum_lsm::{CompactionOptions, LsmEngine, ScratchDir, WalSyncPolicy};
 
 const BENCH_SEED: u64 = 0x5EED_BEEF_2026_0008;
 const VALUE_LEN: usize = 256;
@@ -45,7 +44,7 @@ fn parse_args() -> Result<CliConfig, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "Usage: phase8_bench [--quick] [--json <output.json>]\n\
+                    "Usage: bench [--quick] [--json <output.json>]\n\
                      Runs the Phase 8 stratum-lsm benchmark suite inside .lsm-scratch sandboxes."
                 );
                 std::process::exit(0);
