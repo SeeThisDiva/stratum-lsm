@@ -1,0 +1,15 @@
+[package]
+name = "stratum-lsm"
+version = "0.1.0"
+edition = "2021"
+authors = ["Dev Gupta"]
+description = "LSM-tree key-value storage engine from scratch in Rust (standard library only)"
+
+[dependencies]
+# Strictly zero external dependencies. Standard library only.
+
+[dev-dependencies]
+# Strictly zero external dependencies.
+
+[lints.rust]
+unsafe_code = "forbid"

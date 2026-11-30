@@ -1,0 +1,7 @@
+/target/
+.venv/
+__pycache__/
+*.pyc
+.agents/
+.DS_Store
+Thumbs.db
