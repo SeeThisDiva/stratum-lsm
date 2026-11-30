@@ -14,8 +14,9 @@
 #![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::ops::{Bound, RangeBounds};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Condvar, Mutex, RwLock, RwLockReadGuard};
 use std::thread::{self, JoinHandle};
@@ -30,7 +31,10 @@ use crate::memtable::{
     MAX_VALUE_SIZE,
 };
 use crate::safety::{ScratchDir, SENTINEL_FILE_NAME};
-use crate::sstable::{sst_file_name, SstableMeta, SstableReader, SstableWriter};
+use crate::sstable::{
+    locate_block_for_key, read_and_verify_block_by_meta, sst_file_name, BlockIndexEntry,
+    SstableMeta, SstableReader, SstableWriter,
+};
 use crate::wal::{
     parse_wal_segment_number, wal_file_name, WalRecordKind, WalRecovery, WalRecoverySummary,
     WalSyncPolicy, WalWriter,
@@ -244,6 +248,58 @@ impl CompactionOptions {
     }
 }
 
+const DEFAULT_BLOCK_CACHE_CAPACITY: usize = 4096;
+
+type CachedBlockEntries = Arc<Vec<(Vec<u8>, MemtableEntry)>>;
+
+struct CachedSstableMeta {
+    path: PathBuf,
+    index: Vec<BlockIndexEntry>,
+    bloom_filter: Option<BloomFilter>,
+}
+
+struct BlockCache {
+    capacity: usize,
+    map: HashMap<(u64, u64), CachedBlockEntries>,
+    order: VecDeque<(u64, u64)>,
+}
+
+impl BlockCache {
+    fn new(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            map: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, table_id: u64, block_offset: u64) -> Option<CachedBlockEntries> {
+        self.map.get(&(table_id, block_offset)).cloned()
+    }
+
+    fn insert(&mut self, table_id: u64, block_offset: u64, entries: CachedBlockEntries) {
+        let key = (table_id, block_offset);
+        if let std::collections::hash_map::Entry::Occupied(mut e) = self.map.entry(key) {
+            e.insert(entries);
+            return;
+        }
+        while self.map.len() >= self.capacity {
+            if let Some(oldest) = self.order.pop_front() {
+                self.map.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        self.map.insert(key, entries);
+        self.order.push_back(key);
+    }
+
+    fn evict_table(&mut self, table_id: u64) {
+        self.map.retain(|&(tid, _), _| tid != table_id);
+        self.order.retain(|&(tid, _)| tid != table_id);
+    }
+}
+
 struct CompactorStatus {
     wake_requested: bool,
     in_progress: bool,
@@ -254,6 +310,9 @@ struct CompactorShared {
     scratch: ScratchDir,
     manifest: Arc<RwLock<Manifest>>,
     bloom_cache: Arc<RwLock<HashMap<u64, Option<BloomFilter>>>>,
+    sstable_index_cache: Arc<RwLock<HashMap<u64, Arc<CachedSstableMeta>>>>,
+    block_cache: Arc<RwLock<BlockCache>>,
+    compaction_mutex: Arc<Mutex<()>>,
     options: Mutex<CompactionOptions>,
     auto_compaction: Arc<AtomicBool>,
     condvar: Condvar,
@@ -314,7 +373,11 @@ pub struct LsmEngine {
     compactor_handle: Mutex<Option<JoinHandle<()>>>,
     compactor_shared: Arc<CompactorShared>,
     bloom_cache: Arc<RwLock<HashMap<u64, Option<BloomFilter>>>>,
+    sstable_index_cache: Arc<RwLock<HashMap<u64, Arc<CachedSstableMeta>>>>,
+    block_cache: Arc<RwLock<BlockCache>>,
+    compaction_mutex: Arc<Mutex<()>>,
     bloom_enabled: AtomicBool,
+    block_cache_enabled: AtomicBool,
     stats_point_lookups: AtomicU64,
     stats_memtable_hits: AtomicU64,
     stats_range_pruned_tables: AtomicU64,
@@ -445,6 +508,9 @@ impl LsmEngine {
 
         let manifest = Arc::new(RwLock::new(manifest));
         let bloom_cache = Arc::new(RwLock::new(HashMap::new()));
+        let sstable_index_cache = Arc::new(RwLock::new(HashMap::new()));
+        let block_cache = Arc::new(RwLock::new(BlockCache::new(DEFAULT_BLOCK_CACHE_CAPACITY)));
+        let compaction_mutex = Arc::new(Mutex::new(()));
         let options = CompactionOptions::default();
         let auto_compaction = Arc::new(AtomicBool::new(false));
 
@@ -452,6 +518,9 @@ impl LsmEngine {
             scratch: scratch.clone(),
             manifest: Arc::clone(&manifest),
             bloom_cache: Arc::clone(&bloom_cache),
+            sstable_index_cache: Arc::clone(&sstable_index_cache),
+            block_cache: Arc::clone(&block_cache),
+            compaction_mutex: Arc::clone(&compaction_mutex),
             options: Mutex::new(options.clone()),
             auto_compaction: Arc::clone(&auto_compaction),
             condvar: Condvar::new(),
@@ -477,7 +546,11 @@ impl LsmEngine {
             compactor_handle: Mutex::new(None),
             compactor_shared,
             bloom_cache,
+            sstable_index_cache,
+            block_cache,
+            compaction_mutex,
             bloom_enabled: AtomicBool::new(true),
+            block_cache_enabled: AtomicBool::new(true),
             stats_point_lookups: AtomicU64::new(0),
             stats_memtable_hits: AtomicU64::new(0),
             stats_range_pruned_tables: AtomicU64::new(0),
@@ -680,84 +753,114 @@ impl LsmEngine {
         key: &[u8],
         use_bloom: bool,
     ) -> Result<Option<MemtableEntry>, StorageError> {
-        if use_bloom {
-            let cached_opt = self.bloom_cache.read().unwrap().get(&table_id).cloned();
-            if let Some(cached_bf_opt) = cached_opt {
-                if let Some(bf) = cached_bf_opt {
-                    self.stats_bloom_checks
-                        .fetch_add(1, AtomicOrdering::Relaxed);
-                    if !bf.may_contain(key) {
-                        self.stats_bloom_negatives
-                            .fetch_add(1, AtomicOrdering::Relaxed);
-                        return Ok(None);
-                    }
-                    self.stats_bloom_positives
-                        .fetch_add(1, AtomicOrdering::Relaxed);
-                    self.stats_sstables_opened
-                        .fetch_add(1, AtomicOrdering::Relaxed);
-                    let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
-                    let (entry_opt, outcome) = reader.get_entry_with_bloom(key, false)?;
-                    if entry_opt.is_some() {
-                        self.stats_bloom_true_positives
-                            .fetch_add(1, AtomicOrdering::Relaxed);
-                    } else {
-                        self.stats_bloom_false_positives
-                            .fetch_add(1, AtomicOrdering::Relaxed);
-                    }
-                    self.stats_data_blocks_read
-                        .fetch_add(outcome.data_blocks_read, AtomicOrdering::Relaxed);
-                    self.stats_data_bytes_read
-                        .fetch_add(outcome.data_bytes_read, AtomicOrdering::Relaxed);
-                    return Ok(entry_opt);
-                } else {
-                    self.stats_sstables_opened
-                        .fetch_add(1, AtomicOrdering::Relaxed);
-                    let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
-                    let (entry_opt, outcome) = reader.get_entry_with_bloom(key, false)?;
-                    self.stats_data_blocks_read
-                        .fetch_add(outcome.data_blocks_read, AtomicOrdering::Relaxed);
-                    self.stats_data_bytes_read
-                        .fetch_add(outcome.data_bytes_read, AtomicOrdering::Relaxed);
-                    return Ok(entry_opt);
+        let cached_meta = {
+            let guard = self.sstable_index_cache.read().unwrap();
+            guard.get(&table_id).cloned()
+        };
+
+        let meta = match cached_meta {
+            Some(m) => m,
+            None => {
+                self.stats_sstables_opened
+                    .fetch_add(1, AtomicOrdering::Relaxed);
+                let reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
+                let (path, index, bloom_filter) = reader.take_index_and_bloom();
+                if use_bloom {
+                    self.bloom_cache
+                        .write()
+                        .unwrap()
+                        .insert(table_id, bloom_filter.clone());
                 }
+                let arc_meta = Arc::new(CachedSstableMeta {
+                    path,
+                    index,
+                    bloom_filter,
+                });
+                self.sstable_index_cache
+                    .write()
+                    .unwrap()
+                    .insert(table_id, Arc::clone(&arc_meta));
+                arc_meta
+            }
+        };
+
+        let mut bloom_checked = false;
+        if use_bloom {
+            if let Some(ref bf) = meta.bloom_filter {
+                bloom_checked = true;
+                self.stats_bloom_checks
+                    .fetch_add(1, AtomicOrdering::Relaxed);
+                if !bf.may_contain(key) {
+                    self.stats_bloom_negatives
+                        .fetch_add(1, AtomicOrdering::Relaxed);
+                    return Ok(None);
+                }
+                self.stats_bloom_positives
+                    .fetch_add(1, AtomicOrdering::Relaxed);
             }
         }
 
-        self.stats_sstables_opened
-            .fetch_add(1, AtomicOrdering::Relaxed);
-        let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
-        if use_bloom {
-            self.bloom_cache
-                .write()
-                .unwrap()
-                .insert(table_id, reader.bloom_filter().cloned());
-        }
-        let (entry_opt, outcome) = reader.get_entry_with_bloom(key, use_bloom)?;
-
-        if outcome.bloom_checked {
-            self.stats_bloom_checks
-                .fetch_add(1, AtomicOrdering::Relaxed);
-            if outcome.bloom_rejected {
-                self.stats_bloom_negatives
-                    .fetch_add(1, AtomicOrdering::Relaxed);
-            } else {
-                self.stats_bloom_positives
-                    .fetch_add(1, AtomicOrdering::Relaxed);
-                if entry_opt.is_some() {
-                    self.stats_bloom_true_positives
-                        .fetch_add(1, AtomicOrdering::Relaxed);
-                } else {
+        let block_idx = match locate_block_for_key(&meta.index, key) {
+            Some(i) => i,
+            None => {
+                if bloom_checked {
                     self.stats_bloom_false_positives
                         .fetch_add(1, AtomicOrdering::Relaxed);
                 }
+                return Ok(None);
+            }
+        };
+
+        let blk = &meta.index[block_idx];
+        let use_block_cache = self.block_cache_enabled.load(AtomicOrdering::Relaxed);
+        let cached_entries = if use_block_cache {
+            let guard = self.block_cache.read().unwrap();
+            guard.get(table_id, blk.block_offset)
+        } else {
+            None
+        };
+
+        let entries = match cached_entries {
+            Some(e) => e,
+            None => {
+                self.stats_sstables_opened
+                    .fetch_add(1, AtomicOrdering::Relaxed);
+                let decoded = Arc::new(read_and_verify_block_by_meta(
+                    &meta.path,
+                    &self.scratch,
+                    blk,
+                )?);
+                self.stats_data_blocks_read
+                    .fetch_add(1, AtomicOrdering::Relaxed);
+                self.stats_data_bytes_read
+                    .fetch_add(blk.block_len as u64, AtomicOrdering::Relaxed);
+                if use_block_cache {
+                    self.block_cache.write().unwrap().insert(
+                        table_id,
+                        blk.block_offset,
+                        Arc::clone(&decoded),
+                    );
+                }
+                decoded
+            }
+        };
+
+        let found = match entries.binary_search_by(|(k, _)| k.as_slice().cmp(key)) {
+            Ok(pos) => Some(entries[pos].1.clone()),
+            Err(_) => None,
+        };
+
+        if bloom_checked {
+            if found.is_some() {
+                self.stats_bloom_true_positives
+                    .fetch_add(1, AtomicOrdering::Relaxed);
+            } else {
+                self.stats_bloom_false_positives
+                    .fetch_add(1, AtomicOrdering::Relaxed);
             }
         }
-        self.stats_data_blocks_read
-            .fetch_add(outcome.data_blocks_read, AtomicOrdering::Relaxed);
-        self.stats_data_bytes_read
-            .fetch_add(outcome.data_bytes_read, AtomicOrdering::Relaxed);
 
-        Ok(entry_opt)
+        Ok(found)
     }
 
     /// Performs a merged range scan across the active `Memtable` and all overlapping on-disk SSTables.
@@ -879,6 +982,12 @@ impl LsmEngine {
     /// Returns the number of SSTable Bloom filters currently pinned in `bloom_cache`.
     pub fn bloom_cache_len(&self) -> usize {
         self.bloom_cache.read().unwrap().len()
+    }
+
+    /// Enables or disables the in-memory SSTable data-block cache (default: enabled).
+    pub fn set_block_cache_enabled(&self, enabled: bool) {
+        self.block_cache_enabled
+            .store(enabled, AtomicOrdering::Relaxed);
     }
 
     /// Computes total on-disk footprint in bytes for all storage files in `scratch`
@@ -1025,23 +1134,49 @@ impl LsmEngine {
         level: usize,
         failpoint: Option<&str>,
     ) -> Result<Option<CompactionSummary>, StorageError> {
-        let res = {
-            let mut manifest = self.manifest.write().unwrap();
-            run_compaction_on_level(
-                &mut manifest,
-                &self.scratch,
-                &self.options,
-                level,
-                failpoint,
-            )
-        };
+        let res = run_compaction_on_level(
+            &self.manifest,
+            &self.compaction_mutex,
+            &self.scratch,
+            &self.options,
+            level,
+            failpoint,
+        );
         if let Ok(Some(ref summary)) = res {
-            let mut cache = self.bloom_cache.write().unwrap();
-            for id in &summary.input_tables {
-                cache.remove(id);
-            }
+            evict_compacted_tables(
+                &self.bloom_cache,
+                &self.sstable_index_cache,
+                &self.block_cache,
+                &summary.input_tables,
+            );
         }
         res
+    }
+}
+
+fn evict_compacted_tables(
+    bloom_cache: &RwLock<HashMap<u64, Option<BloomFilter>>>,
+    sstable_index_cache: &RwLock<HashMap<u64, Arc<CachedSstableMeta>>>,
+    block_cache: &RwLock<BlockCache>,
+    table_ids: &[u64],
+) {
+    {
+        let mut cache = bloom_cache.write().unwrap();
+        for id in table_ids {
+            cache.remove(id);
+        }
+    }
+    {
+        let mut idx_cache = sstable_index_cache.write().unwrap();
+        for id in table_ids {
+            idx_cache.remove(id);
+        }
+    }
+    {
+        let mut blk_cache = block_cache.write().unwrap();
+        for id in table_ids {
+            blk_cache.evict_table(*id);
+        }
     }
 }
 
@@ -1086,27 +1221,31 @@ fn compactor_worker_loop(shared: Arc<CompactorShared>) {
                         }
                     }
                     let options = shared.options.lock().unwrap().clone();
-                    let progressed = {
-                        let mut manifest = shared.manifest.write().unwrap();
-                        match pick_level_to_compact_auto(&manifest, &options) {
-                            Some(lvl) => match run_compaction_on_level(
-                                &mut manifest,
-                                &scratch,
-                                &options,
-                                lvl,
-                                None,
-                            ) {
-                                Ok(Some(summary)) => {
-                                    let mut cache = shared.bloom_cache.write().unwrap();
-                                    for id in &summary.input_tables {
-                                        cache.remove(id);
-                                    }
-                                    true
-                                }
-                                Ok(None) | Err(_) => false,
-                            },
-                            None => false,
-                        }
+                    let next_lvl = {
+                        let manifest = shared.manifest.read().unwrap();
+                        pick_level_to_compact_auto(&manifest, &options)
+                    };
+                    let progressed = match next_lvl {
+                        Some(lvl) => match run_compaction_on_level(
+                            &shared.manifest,
+                            &shared.compaction_mutex,
+                            &scratch,
+                            &options,
+                            lvl,
+                            None,
+                        ) {
+                            Ok(Some(summary)) => {
+                                evict_compacted_tables(
+                                    &shared.bloom_cache,
+                                    &shared.sstable_index_cache,
+                                    &shared.block_cache,
+                                    &summary.input_tables,
+                                );
+                                true
+                            }
+                            Ok(None) | Err(_) => false,
+                        },
+                        None => false,
                     };
                     if !progressed {
                         break;
@@ -1114,15 +1253,25 @@ fn compactor_worker_loop(shared: Arc<CompactorShared>) {
                 }
             } else {
                 let options = shared.options.lock().unwrap().clone();
-                let mut manifest = shared.manifest.write().unwrap();
-                if let Some(lvl) = pick_level_to_compact(&manifest, &options) {
-                    if let Ok(Some(summary)) =
-                        run_compaction_on_level(&mut manifest, &scratch, &options, lvl, None)
-                    {
-                        let mut cache = shared.bloom_cache.write().unwrap();
-                        for id in &summary.input_tables {
-                            cache.remove(id);
-                        }
+                let next_lvl = {
+                    let manifest = shared.manifest.read().unwrap();
+                    pick_level_to_compact(&manifest, &options)
+                };
+                if let Some(lvl) = next_lvl {
+                    if let Ok(Some(summary)) = run_compaction_on_level(
+                        &shared.manifest,
+                        &shared.compaction_mutex,
+                        &scratch,
+                        &options,
+                        lvl,
+                        None,
+                    ) {
+                        evict_compacted_tables(
+                            &shared.bloom_cache,
+                            &shared.sstable_index_cache,
+                            &shared.block_cache,
+                            &summary.input_tables,
+                        );
                     }
                 }
             }
@@ -1177,56 +1326,82 @@ fn pick_level_to_compact_auto(manifest: &Manifest, options: &CompactionOptions) 
 }
 
 fn run_compaction_on_level(
-    manifest: &mut Manifest,
+    manifest_lock: &RwLock<Manifest>,
+    compaction_mutex: &Mutex<()>,
     scratch: &ScratchDir,
     options: &CompactionOptions,
     level: usize,
     failpoint: Option<&str>,
 ) -> Result<Option<CompactionSummary>, StorageError> {
-    if level >= manifest.levels.len().saturating_sub(1) {
-        return Ok(None);
-    }
+    let _compaction_guard = compaction_mutex.lock().unwrap();
 
-    let target_level = level + 1;
-
-    let input_table_ids = if level == 0 {
-        if manifest.levels[0].is_empty() {
+    // 1. Snapshot compaction plan under a brief read lock so readers and concurrent
+    //    memtable flushes are not blocked during compaction I/O.
+    let (target_level, input_table_ids, deeper_ranges, is_bottommost, base_next_table_id) = {
+        let manifest = manifest_lock.read().unwrap();
+        if level >= manifest.levels.len().saturating_sub(1) {
             return Ok(None);
         }
-        let min_key = manifest.levels[0]
-            .iter()
-            .map(|m| &m.min_key)
-            .min()
-            .unwrap()
-            .clone();
-        let max_key = manifest.levels[0]
-            .iter()
-            .map(|m| &m.max_key)
-            .max()
-            .unwrap()
-            .clone();
 
-        let mut ids: Vec<u64> = manifest.levels[0].iter().map(|m| m.table_id).collect();
-        for g in &manifest.levels[1] {
-            if g.max_key >= min_key && g.min_key <= max_key {
-                ids.push(g.table_id);
+        let target_level = level + 1;
+        let input_table_ids = if level == 0 {
+            if manifest.levels[0].is_empty() {
+                return Ok(None);
+            }
+            let min_key = manifest.levels[0]
+                .iter()
+                .map(|m| &m.min_key)
+                .min()
+                .unwrap()
+                .clone();
+            let max_key = manifest.levels[0]
+                .iter()
+                .map(|m| &m.max_key)
+                .max()
+                .unwrap()
+                .clone();
+
+            let mut ids: Vec<u64> = manifest.levels[0].iter().map(|m| m.table_id).collect();
+            for g in &manifest.levels[1] {
+                if g.max_key >= min_key && g.min_key <= max_key {
+                    ids.push(g.table_id);
+                }
+            }
+            ids
+        } else {
+            if manifest.levels[level].is_empty() {
+                return Ok(None);
+            }
+            let candidate = manifest.levels[level][0].clone();
+            let mut ids = vec![candidate.table_id];
+            for g in &manifest.levels[target_level] {
+                if g.max_key >= candidate.min_key && g.min_key <= candidate.max_key {
+                    ids.push(g.table_id);
+                }
+            }
+            ids
+        };
+
+        let is_bottommost = target_level >= manifest.levels.len().saturating_sub(1);
+        let mut deeper_ranges: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        if !is_bottommost {
+            for k in (target_level + 1)..manifest.levels.len() {
+                for meta in &manifest.levels[k] {
+                    deeper_ranges.push((meta.min_key.clone(), meta.max_key.clone()));
+                }
             }
         }
-        ids
-    } else {
-        if manifest.levels[level].is_empty() {
-            return Ok(None);
-        }
-        let candidate = manifest.levels[level][0].clone();
-        let mut ids = vec![candidate.table_id];
-        for g in &manifest.levels[target_level] {
-            if g.max_key >= candidate.min_key && g.min_key <= candidate.max_key {
-                ids.push(g.table_id);
-            }
-        }
-        ids
+
+        (
+            target_level,
+            input_table_ids,
+            deeper_ranges,
+            is_bottommost,
+            manifest.next_table_id,
+        )
     };
 
+    // 2. Execute all SSTable reads, k-way merge, and output SSTable writes lock-free.
     let mut runs: Vec<Vec<(Vec<u8>, MemtableEntry)>> = Vec::with_capacity(input_table_ids.len());
     for &table_id in &input_table_ids {
         let mut reader = SstableReader::open(sst_file_name(table_id), scratch)?;
@@ -1240,24 +1415,12 @@ fn run_compaction_on_level(
 
     for (key, entry) in merge_iter.by_ref() {
         if entry.is_tombstone() {
-            let can_drop = if target_level >= manifest.levels.len().saturating_sub(1) {
+            let can_drop = if is_bottommost {
                 true
             } else {
-                let mut found_overlap = false;
-                for k in (target_level + 1)..manifest.levels.len() {
-                    for meta in &manifest.levels[k] {
-                        if key.as_slice() >= meta.min_key.as_slice()
-                            && key.as_slice() <= meta.max_key.as_slice()
-                        {
-                            found_overlap = true;
-                            break;
-                        }
-                    }
-                    if found_overlap {
-                        break;
-                    }
-                }
-                !found_overlap
+                !deeper_ranges.iter().any(|(min_k, max_k)| {
+                    key.as_slice() >= min_k.as_slice() && key.as_slice() <= max_k.as_slice()
+                })
             };
 
             if can_drop {
@@ -1271,7 +1434,7 @@ fn run_compaction_on_level(
     let keys_dropped = merge_iter.keys_dropped();
     let mut new_tables: Vec<SstableMeta> = Vec::new();
     let target_size = options.target_file_size.max(256);
-    let mut next_out_id = manifest.next_table_id;
+    let mut next_out_id = base_next_table_id;
 
     let mut current_chunk: Vec<(Vec<u8>, MemtableEntry)> = Vec::new();
     let mut current_bytes = 0u64;
@@ -1343,8 +1506,24 @@ fn run_compaction_on_level(
 
     check_failpoint("compaction_after_output_before_manifest");
 
-    let mut summary =
-        manifest.apply_compaction(level, target_level, &input_table_ids, new_tables, scratch)?;
+    // 3. Acquire manifest write lock only for the final atomic MANIFEST swap.
+    let mut summary = {
+        let mut manifest = manifest_lock.write().unwrap();
+        if manifest.next_table_id != base_next_table_id {
+            // A concurrent foreground flush allocated table IDs while compaction I/O ran;
+            // discard uncommitted outputs so table IDs never collide and let caller retry.
+            for meta in &new_tables {
+                if let Ok(p) = scratch.resolve_and_validate(sst_file_name(meta.table_id)) {
+                    if scratch.fs().exists(&p) {
+                        let _ = scratch.fs().remove_file(&p);
+                    }
+                }
+            }
+            let _ = scratch.fs().sync_dir(scratch.root());
+            return Ok(None);
+        }
+        manifest.apply_compaction(level, target_level, &input_table_ids, new_tables, scratch)?
+    };
     summary.keys_dropped = keys_dropped;
     summary.tombstones_dropped = tombstones_dropped;
 

@@ -549,7 +549,8 @@ mod sstable_bloom_io {
             missing_keys.push(missing);
         }
 
-        // 1. Run 10,000 queries with Bloom filter DISABLED
+        // 1. Run 10,000 queries with Bloom filter and block cache DISABLED to isolate Bloom I/O savings
+        engine.set_block_cache_enabled(false);
         engine.set_bloom_enabled(false);
         engine.reset_read_stats();
 
