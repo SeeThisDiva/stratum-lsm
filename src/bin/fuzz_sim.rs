@@ -15,12 +15,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use stratum_lsm::fs::{Fs, OpenOptionsSpec, SimCrashReport, SimFs, SimFsOmitSync};
-use stratum_lsm::oracle::{
+use stratum_lsm::testing::{
     verify_invariants, verify_simfs_recovery_idempotency, InFlightOp, ReferenceOracle, XorShift64,
 };
-use stratum_lsm::safety::ScratchDir;
-use stratum_lsm::wal::{wal_file_name, WalRecord, WalRecordKind, WAL_RECORD_HEADER_SIZE};
+use stratum_lsm::testing::{wal_file_name, WalRecord, WalRecordKind, WAL_RECORD_HEADER_SIZE};
+use stratum_lsm::testing::{Fs, OpenOptionsSpec, SimCrashReport, SimFs, SimFsOmitSync};
+use stratum_lsm::ScratchDir;
 use stratum_lsm::{CompactionOptions, LsmEngine};
 
 const DEFAULT_CYCLES: u64 = 1_000_000;
@@ -120,7 +120,7 @@ fn parse_args() -> Result<CliConfig, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "Usage: phase7_sim_fuzzer [--cycles N] [--seed U64] [--threads N] [--epoch-len N] [--idempotency-every N] [--mutation-check]"
+                    "Usage: fuzz_sim [--cycles N] [--seed U64] [--threads N] [--epoch-len N] [--idempotency-every N] [--mutation-check]"
 );
                 std::process::exit(0);
             }

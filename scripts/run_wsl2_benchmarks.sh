@@ -38,8 +38,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[1/3] Building and running stratum-lsm native release benchmark (phase8_bench)..."
-cargo run --release --bin phase8_bench -- --json "${OUT_DIR}/phase8_sss.json"
+echo "[1/3] Building and running stratum-lsm native release benchmark (bench)..."
+cargo run --release --bin bench -- --json "${OUT_DIR}/phase8_sss.json"
 
 if command -v python3 >/dev/null 2>&1; then
     echo "[2/3] Setting up isolated temp venv for RocksDB (rocksdict) & LMDB..."

@@ -12,7 +12,9 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process;
 
-use stratum_lsm::{hex_encode, CompactionOptions, LsmEngine, ScratchDir, XorShift64};
+#[allow(unused_imports)]
+use stratum_lsm::testing::*;
+use stratum_lsm::{CompactionOptions, LsmEngine, ScratchDir};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WorkerMode {
@@ -294,13 +296,13 @@ fn main() {
     let cfg = match parse_args() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("lsm_fuzz_worker argument error: {}", e);
+            eprintln!("fuzz_worker argument error: {}", e);
             process::exit(2);
         }
     };
 
     if let Err(e) = run_worker(&cfg) {
-        eprintln!("lsm_fuzz_worker runtime error: {}", e);
+        eprintln!("fuzz_worker runtime error: {}", e);
         process::exit(1);
     }
 }

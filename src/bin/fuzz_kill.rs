@@ -1,6 +1,6 @@
 //! Phase 7 Process-Kill Fuzzer Harness .
 //!
-//! Spawns `lsm_fuzz_worker` inside dedicated `ScratchDir` sandboxes (`.lsm-scratch` verified),
+//! Spawns `fuzz_worker` inside dedicated `ScratchDir` sandboxes (`.lsm-scratch` verified),
 //! tracks `BEGIN`/`ACK` IPC messages over `stdout` pipes, kills children both randomly via
 //! `ChildProcessGuard::kill_and_wait()` and deterministically via all 9 `STRATUM_FAILPOINT` hooks,
 //! recovers `LsmEngine`, and verifies all 6 durability invariants .
@@ -14,11 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use stratum_lsm::{
-    hex_decode, spawn_child_with_retry, verify_invariants, verify_recovery_idempotency,
-    ChildProcessGuard, InFlightOp, LsmEngine, ReferenceOracle, ScratchDir, XorShift64,
-    ALL_FAILPOINTS, ENV_FAILPOINT_HIT, ENV_FAILPOINT_NAME,
-};
+#[allow(unused_imports)]
+use stratum_lsm::testing::*;
+use stratum_lsm::{LsmEngine, ScratchDir};
 
 #[derive(Debug, Clone)]
 struct FuzzerConfig {
@@ -36,7 +34,7 @@ struct FuzzerConfig {
 }
 
 fn default_scratch_base() -> PathBuf {
-    std::env::temp_dir().join(format!("stratum_phase7_kill_fuzzer_{}", process::id()))
+    std::env::temp_dir().join(format!("stratum_fuzz_kill_{}", process::id()))
 }
 
 fn parse_args() -> Result<FuzzerConfig, String> {
@@ -178,9 +176,9 @@ fn discover_worker_binary(explicit: Option<&Path>) -> Result<PathBuf, String> {
     }
 
     let exe_name = if cfg!(windows) {
-        "lsm_fuzz_worker.exe"
+        "fuzz_worker.exe"
     } else {
-        "lsm_fuzz_worker"
+        "fuzz_worker"
     };
 
     let current_exe =
@@ -771,13 +769,13 @@ fn run_fuzzer_job(
 
         if cfg.verbose && (cycle_idx + 1) % (500) == 0 {
             eprintln!(
-                "[phase7_kill_fuzzer job={}] progress {}/{} cycles (acks={}, idempotency_checks={})",
+                "[fuzz_kill job={}] progress {}/{} cycles (acks={}, idempotency_checks={})",
                 job_id,
                 cycle_idx + 1,
                 job_cycles,
                 summary.total_acked_puts + summary.total_acked_dels,
                 summary.idempotency_checks_passed
-);
+            );
         }
     }
 
@@ -796,7 +794,7 @@ fn main() {
     let cfg = match parse_args() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("phase7_kill_fuzzer argument error: {}", e);
+            eprintln!("fuzz_kill argument error: {}", e);
             process::exit(2);
         }
     };
