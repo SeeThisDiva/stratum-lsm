@@ -57,8 +57,9 @@ Writes (put / delete)                         Reads (get / scan)
 
 6. **Leveled Compaction & Read Path (`src/engine.rs`):**
    - Background compaction worker (`lsm-compaction`, lazily started) and deterministic `compact_level` / `compact_all` APIs (`L0` trigger `4`, `10x` level multiplier).
+   - `run_compaction_on_level` snapshots input metadata under a short `manifest.read()` lock, runs SSTable reads/merge/writes lock-free under `compaction_mutex`, and acquires `manifest.write()` only for the final atomic `MANIFEST` swap.
    - Tombstones are purged only when compacting into the bottommost level or when no deeper level overlaps the key.
-   - `get` probes `Memtable -> L0 (newest first) -> L1..=L6` with `[min_key, max_key]` and Bloom pruning; `scan` merges iterators via a binary min-heap ordered by `(key ASC, seq DESC)`.
+   - `get` probes `Memtable -> L0 (newest first) -> L1..=L6` using `sstable_index_cache` (zero open file handles) and a bounded 4,096-block `BlockCache`; `scan` merges iterators via a binary min-heap ordered by `(key ASC, seq DESC)`.
 
 7. **Safety Guardrails & Pluggable VFS (`src/safety.rs`, `src/fs.rs`):**
    - `ScratchDir` enforces `.lsm-scratch` sentinel verification, canonical path containment, and storage quotas (`2 GiB` default).

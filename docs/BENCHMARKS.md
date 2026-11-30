@@ -19,10 +19,10 @@ All benchmarks use deterministic `XorShift64` workloads (`16`-byte keys, `256`-b
 | **Point Reads During Compaction (`5,000` ops)** | `2,476.5 ops/s` (`max=241.89 ms`) | `213,478.2 ops/s` (`max=156.6 µs`) | — |
 | **Post-Compaction `SAF`** | `1.08x` (uncompressed, `WAF=2.48x`) | `1.17x` (`none`) / `0.69x` (`lz4`) | `4.43x` high-water (no compact) |
 
-## Honest Analysis of Losses
+## Architectural Improvements & Remaining Trade-offs
 
-1. **Positive Point Reads (`111x–159x` slower):** `bloom_cache` pins Bloom filters in memory, but baseline `stratum-lsm` lacked an open-SSTable index/handle cache and data-block cache, re-opening `.sst` files and re-verifying 4 KiB blocks per `get`.
-2. **Range Scans (`9.6x–14.1x` slower):** `scan` re-opens overlapping SSTables per call and materializes overlapping blocks eagerly rather than streaming from a cached block cursor.
-3. **Read Tail Spikes During Compaction (`241.89 ms` max):** `run_compaction_on_level` held `manifest.write()` for the entire compaction I/O lifecycle instead of snapshotting inputs under a short read lock, writing outputs lock-free, and locking `manifest.write()` only for the atomic `MANIFEST` swap.
+1. **Positive Point Reads (Fixed via Index + Block Cache):** `LsmEngine` now pins SSTable block indexes in `sstable_index_cache` and caches verified 4 KiB data blocks in a bounded 4,096-block `BlockCache`, reducing warm `get` `p50` latency from `~356 µs` to **`0.5–0.9 µs`** (`~20,480–25,118 ops/s` including cold warmup in `--quick` mode).
+2. **Read Tail Spikes During Compaction (Fixed via Lock-Free Compaction I/O):** `run_compaction_on_level` now snapshots input metadata under a short `manifest.read()` lock, executes all SSTable reads, k-way merge, and output writes lock-free under `compaction_mutex`, and acquires `manifest.write()` only for the final atomic `MANIFEST` swap (`max` concurrent read spike reduced from `241.89 ms` to `~7.1 ms` in `--quick` mode).
+3. **Range Scans (`9.6x–14.1x` slower than RocksDB/LMDB):** `scan` still opens overlapping SSTables per call and materializes overlapping blocks eagerly rather than streaming from the block cache.
 4. **Buffered Write `p99`/Max Spikes:** `LsmEngine::put` runs `flush()` synchronously on the writer thread when the memtable threshold is reached instead of freezing an immutable memtable for background flush.
 5. **Compressed Footprint (`1.08x` vs. `0.69x` RocksDB LZ4):** SSTable blocks are stored uncompressed and writes serialize through `&mut self`.

@@ -760,6 +760,12 @@ impl SstableReader {
         &self.path
     }
 
+    pub(crate) fn take_index_and_bloom(
+        self,
+    ) -> (PathBuf, Vec<BlockIndexEntry>, Option<BloomFilter>) {
+        (self.path, self.index, self.bloom_filter)
+    }
+
     /// Point lookup returning the `MemtableEntry` along with I/O telemetry outcome,
     /// optionally consulting the Bloom filter before any disk block reads.
     pub fn get_entry_with_bloom(
@@ -785,19 +791,9 @@ impl SstableReader {
         }
 
         // Binary search for a block where first_key <= key <= last_key
-        let block_idx = self.index.binary_search_by(|blk| {
-            if key < blk.first_key.as_slice() {
-                Ordering::Greater
-            } else if key > blk.last_key.as_slice() {
-                Ordering::Less
-            } else {
-                Ordering::Equal
-            }
-        });
-
-        let idx = match block_idx {
-            Ok(i) => i,
-            Err(_) => {
+        let idx = match locate_block_for_key(&self.index, key) {
+            Some(i) => i,
+            None => {
                 return Ok((
                     None,
                     SstableLookupOutcome {
@@ -929,101 +925,145 @@ impl SstableReader {
         self.file.seek(SeekFrom::Start(block_offset))?;
         let mut raw = vec![0u8; block_len];
         self.file.read_exact(&mut raw)?;
+        decode_verified_data_block(&raw, block_offset, expected_entries)
+    }
+}
 
-        let crc_pos = block_len - 4;
-        let stored_crc = u32::from_le_bytes(raw[crc_pos..].try_into().expect("4 bytes"));
-        let computed_crc = crc32c(&raw[..crc_pos]);
-        if stored_crc != computed_crc {
-            return Err(StorageError::CrcMismatch {
-                offset: block_offset + crc_pos as u64,
-                expected: stored_crc,
-                actual: computed_crc,
-            });
-        }
-
-        let count_pos = crc_pos - 4;
-        let trailer_count =
-            u32::from_le_bytes(raw[count_pos..crc_pos].try_into().expect("4 bytes")) as usize;
-        if trailer_count != expected_entries {
-            return Err(StorageError::SstableCorrupted {
-                offset: block_offset + count_pos as u64,
-                reason: format!(
-                    "Data block entry count mismatch: trailer={}, index={}",
-                    trailer_count, expected_entries
-                ),
-            });
-        }
-
-        let max_entries_in_block = count_pos / SST_ENTRY_HEADER_SIZE;
-        if expected_entries > max_entries_in_block {
-            return Err(StorageError::SstableCorrupted {
-                offset: block_offset + count_pos as u64,
-                reason: format!(
-                    "Data block entry count {} exceeds maximum possible ({}) for {} payload bytes",
-                    expected_entries, max_entries_in_block, count_pos
-                ),
-            });
-        }
-
-        let mut cursor = 0usize;
-        let mut out = Vec::with_capacity(expected_entries);
-        for _ in 0..expected_entries {
-            if cursor + SST_ENTRY_HEADER_SIZE > count_pos {
-                return Err(StorageError::SstableCorrupted {
-                    offset: block_offset + cursor as u64,
-                    reason: "Truncated entry header in data block".to_string(),
-                });
+pub(crate) fn locate_block_for_key(index: &[BlockIndexEntry], key: &[u8]) -> Option<usize> {
+    index
+        .binary_search_by(|blk| {
+            if key < blk.first_key.as_slice() {
+                Ordering::Greater
+            } else if key > blk.last_key.as_slice() {
+                Ordering::Less
+            } else {
+                Ordering::Equal
             }
-            let seq = u64::from_le_bytes(raw[cursor..cursor + 8].try_into().expect("8 bytes"));
-            let kind_byte = raw[cursor + 8];
-            let klen = u32::from_le_bytes(raw[cursor + 9..cursor + 13].try_into().expect("4 bytes"))
-                as usize;
-            let vlen =
-                u32::from_le_bytes(raw[cursor + 13..cursor + 17].try_into().expect("4 bytes"))
-                    as usize;
-            cursor += SST_ENTRY_HEADER_SIZE;
+        })
+        .ok()
+}
 
-            if klen > MAX_KEY_SIZE || vlen > MAX_VALUE_SIZE || cursor + klen + vlen > count_pos {
-                return Err(StorageError::SstableCorrupted {
-                    offset: block_offset + cursor as u64,
-                    reason: "Invalid or truncated entry payload in data block".to_string(),
-                });
-            }
+pub(crate) fn read_and_verify_block_by_meta(
+    resolved_path: &Path,
+    scratch: &ScratchDir,
+    meta: &BlockIndexEntry,
+) -> Result<Vec<(Vec<u8>, MemtableEntry)>, StorageError> {
+    let block_len = meta.block_len as usize;
+    let block_offset = meta.block_offset;
+    let expected_entries = meta.entry_count as usize;
+    if block_len < BLOCK_TRAILER_SIZE {
+        return Err(StorageError::SstableCorrupted {
+            offset: block_offset,
+            reason: "Data block length smaller than 8-byte trailer".to_string(),
+        });
+    }
+    let mut file = scratch
+        .fs()
+        .open_file(resolved_path, OpenOptionsSpec::new().read(true))?;
+    file.seek(SeekFrom::Start(block_offset))?;
+    let mut raw = vec![0u8; block_len];
+    file.read_exact(&mut raw)?;
+    decode_verified_data_block(&raw, block_offset, expected_entries)
+}
 
-            let key = raw[cursor..cursor + klen].to_vec();
-            cursor += klen;
-            let val = raw[cursor..cursor + vlen].to_vec();
-            cursor += vlen;
+fn decode_verified_data_block(
+    raw: &[u8],
+    block_offset: u64,
+    expected_entries: usize,
+) -> Result<Vec<(Vec<u8>, MemtableEntry)>, StorageError> {
+    let block_len = raw.len();
+    let crc_pos = block_len - 4;
+    let stored_crc = u32::from_le_bytes(raw[crc_pos..].try_into().expect("4 bytes"));
+    let computed_crc = crc32c(&raw[..crc_pos]);
+    if stored_crc != computed_crc {
+        return Err(StorageError::CrcMismatch {
+            offset: block_offset + crc_pos as u64,
+            expected: stored_crc,
+            actual: computed_crc,
+        });
+    }
 
-            let entry = match kind_byte {
-                0x01 => MemtableEntry::new_put(val, seq),
-                0x02 => {
-                    if !val.is_empty() {
-                        return Err(StorageError::SstableCorrupted {
-                            offset: block_offset + cursor as u64,
-                            reason: "Tombstone entry in SSTable has non-empty value".to_string(),
-                        });
-                    }
-                    MemtableEntry::new_tombstone(seq)
-                }
-                other => {
-                    return Err(StorageError::SstableCorrupted {
-                        offset: block_offset + cursor as u64,
-                        reason: format!("Invalid SSTable entry kind byte: 0x{:02X}", other),
-                    });
-                }
-            };
+    let count_pos = crc_pos - 4;
+    let trailer_count =
+        u32::from_le_bytes(raw[count_pos..crc_pos].try_into().expect("4 bytes")) as usize;
+    if trailer_count != expected_entries {
+        return Err(StorageError::SstableCorrupted {
+            offset: block_offset + count_pos as u64,
+            reason: format!(
+                "Data block entry count mismatch: trailer={}, index={}",
+                trailer_count, expected_entries
+            ),
+        });
+    }
 
-            out.push((key, entry));
-        }
+    let max_entries_in_block = count_pos / SST_ENTRY_HEADER_SIZE;
+    if expected_entries > max_entries_in_block {
+        return Err(StorageError::SstableCorrupted {
+            offset: block_offset + count_pos as u64,
+            reason: format!(
+                "Data block entry count {} exceeds maximum possible ({}) for {} payload bytes",
+                expected_entries, max_entries_in_block, count_pos
+            ),
+        });
+    }
 
-        if cursor != count_pos {
+    let mut cursor = 0usize;
+    let mut out = Vec::with_capacity(expected_entries);
+    for _ in 0..expected_entries {
+        if cursor + SST_ENTRY_HEADER_SIZE > count_pos {
             return Err(StorageError::SstableCorrupted {
                 offset: block_offset + cursor as u64,
-                reason: "Data block payload length mismatch".to_string(),
+                reason: "Truncated entry header in data block".to_string(),
+            });
+        }
+        let seq = u64::from_le_bytes(raw[cursor..cursor + 8].try_into().expect("8 bytes"));
+        let kind_byte = raw[cursor + 8];
+        let klen =
+            u32::from_le_bytes(raw[cursor + 9..cursor + 13].try_into().expect("4 bytes")) as usize;
+        let vlen =
+            u32::from_le_bytes(raw[cursor + 13..cursor + 17].try_into().expect("4 bytes")) as usize;
+        cursor += SST_ENTRY_HEADER_SIZE;
+
+        if klen > MAX_KEY_SIZE || vlen > MAX_VALUE_SIZE || cursor + klen + vlen > count_pos {
+            return Err(StorageError::SstableCorrupted {
+                offset: block_offset + cursor as u64,
+                reason: "Invalid or truncated entry payload in data block".to_string(),
             });
         }
 
-        Ok(out)
+        let key = raw[cursor..cursor + klen].to_vec();
+        cursor += klen;
+        let val = raw[cursor..cursor + vlen].to_vec();
+        cursor += vlen;
+
+        let entry = match kind_byte {
+            0x01 => MemtableEntry::new_put(val, seq),
+            0x02 => {
+                if !val.is_empty() {
+                    return Err(StorageError::SstableCorrupted {
+                        offset: block_offset + cursor as u64,
+                        reason: "Tombstone entry in SSTable has non-empty value".to_string(),
+                    });
+                }
+                MemtableEntry::new_tombstone(seq)
+            }
+            other => {
+                return Err(StorageError::SstableCorrupted {
+                    offset: block_offset + cursor as u64,
+                    reason: format!("Invalid SSTable entry kind byte: 0x{:02X}", other),
+                });
+            }
+        };
+
+        out.push((key, entry));
     }
+
+    if cursor != count_pos {
+        return Err(StorageError::SstableCorrupted {
+            offset: block_offset + cursor as u64,
+            reason: "Data block payload length mismatch".to_string(),
+        });
+    }
+
+    Ok(out)
 }
