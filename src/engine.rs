@@ -26,8 +26,8 @@ use crate::error::StorageError;
 use crate::failpoint::check_failpoint;
 use crate::manifest::{flush_memtable_atomic, CompactionSummary, Manifest, OrphanCleanupSummary};
 use crate::memtable::{
-    is_empty_byte_range, Memtable, MemtableEntry, ValueKind, DEFAULT_FLUSH_THRESHOLD,
-    MAX_KEY_SIZE, MAX_VALUE_SIZE,
+    is_empty_byte_range, Memtable, MemtableEntry, ValueKind, DEFAULT_FLUSH_THRESHOLD, MAX_KEY_SIZE,
+    MAX_VALUE_SIZE,
 };
 use crate::safety::{ScratchDir, SENTINEL_FILE_NAME};
 use crate::sstable::{sst_file_name, SstableMeta, SstableReader, SstableWriter};
@@ -419,12 +419,13 @@ impl LsmEngine {
         // 4. Ensure sequence number watermark reflects both flushed SSTables and replayed WAL records
         let max_known_seq = manifest.last_seq.max(wal_recovery.highest_seq);
         if max_known_seq >= 1 {
-            let next_seq = max_known_seq.checked_add(1).ok_or_else(|| {
-                StorageError::InvalidRecord {
-                    offset: 0,
-                    reason: "Recovered sequence number exhausted (u64::MAX)".to_string(),
-                }
-            })?;
+            let next_seq =
+                max_known_seq
+                    .checked_add(1)
+                    .ok_or_else(|| StorageError::InvalidRecord {
+                        offset: 0,
+                        reason: "Recovered sequence number exhausted (u64::MAX)".to_string(),
+                    })?;
             memtable.set_next_seq(next_seq);
         }
 
@@ -614,11 +615,13 @@ impl LsmEngine {
     /// Returns `Ok(Some(value))` if the newest version of `key` is a `Put`, or `Ok(None)`
     /// if `key` does not exist or its newest version is a `Tombstone`.
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StorageError> {
-        self.stats_point_lookups.fetch_add(1, AtomicOrdering::Relaxed);
+        self.stats_point_lookups
+            .fetch_add(1, AtomicOrdering::Relaxed);
 
         // 1. Check active in-memory Memtable first
         if let Some(entry) = self.memtable.get_entry(key) {
-            self.stats_memtable_hits.fetch_add(1, AtomicOrdering::Relaxed);
+            self.stats_memtable_hits
+                .fetch_add(1, AtomicOrdering::Relaxed);
             return match &entry.kind {
                 ValueKind::Put(val) => Ok(Some(val.clone())),
                 ValueKind::Tombstone => Ok(None),
@@ -635,7 +638,8 @@ impl LsmEngine {
                     || key < meta.min_key.as_slice()
                     || key > meta.max_key.as_slice()
                 {
-                    self.stats_range_pruned_tables.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_range_pruned_tables
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                     continue;
                 }
                 if let Some(entry) = self.probe_sstable_on_read(meta.table_id, key, use_bloom)? {
@@ -654,7 +658,8 @@ impl LsmEngine {
                     || key < meta.min_key.as_slice()
                     || key > meta.max_key.as_slice()
                 {
-                    self.stats_range_pruned_tables.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_range_pruned_tables
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                     continue;
                 }
                 if let Some(entry) = self.probe_sstable_on_read(meta.table_id, key, use_bloom)? {
@@ -679,19 +684,25 @@ impl LsmEngine {
             let cached_opt = self.bloom_cache.read().unwrap().get(&table_id).cloned();
             if let Some(cached_bf_opt) = cached_opt {
                 if let Some(bf) = cached_bf_opt {
-                    self.stats_bloom_checks.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_bloom_checks
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                     if !bf.may_contain(key) {
-                        self.stats_bloom_negatives.fetch_add(1, AtomicOrdering::Relaxed);
+                        self.stats_bloom_negatives
+                            .fetch_add(1, AtomicOrdering::Relaxed);
                         return Ok(None);
                     }
-                    self.stats_bloom_positives.fetch_add(1, AtomicOrdering::Relaxed);
-                    self.stats_sstables_opened.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_bloom_positives
+                        .fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_sstables_opened
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                     let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
                     let (entry_opt, outcome) = reader.get_entry_with_bloom(key, false)?;
                     if entry_opt.is_some() {
-                        self.stats_bloom_true_positives.fetch_add(1, AtomicOrdering::Relaxed);
+                        self.stats_bloom_true_positives
+                            .fetch_add(1, AtomicOrdering::Relaxed);
                     } else {
-                        self.stats_bloom_false_positives.fetch_add(1, AtomicOrdering::Relaxed);
+                        self.stats_bloom_false_positives
+                            .fetch_add(1, AtomicOrdering::Relaxed);
                     }
                     self.stats_data_blocks_read
                         .fetch_add(outcome.data_blocks_read, AtomicOrdering::Relaxed);
@@ -699,7 +710,8 @@ impl LsmEngine {
                         .fetch_add(outcome.data_bytes_read, AtomicOrdering::Relaxed);
                     return Ok(entry_opt);
                 } else {
-                    self.stats_sstables_opened.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_sstables_opened
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                     let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
                     let (entry_opt, outcome) = reader.get_entry_with_bloom(key, false)?;
                     self.stats_data_blocks_read
@@ -711,7 +723,8 @@ impl LsmEngine {
             }
         }
 
-        self.stats_sstables_opened.fetch_add(1, AtomicOrdering::Relaxed);
+        self.stats_sstables_opened
+            .fetch_add(1, AtomicOrdering::Relaxed);
         let mut reader = SstableReader::open(sst_file_name(table_id), &self.scratch)?;
         if use_bloom {
             self.bloom_cache
@@ -722,15 +735,20 @@ impl LsmEngine {
         let (entry_opt, outcome) = reader.get_entry_with_bloom(key, use_bloom)?;
 
         if outcome.bloom_checked {
-            self.stats_bloom_checks.fetch_add(1, AtomicOrdering::Relaxed);
+            self.stats_bloom_checks
+                .fetch_add(1, AtomicOrdering::Relaxed);
             if outcome.bloom_rejected {
-                self.stats_bloom_negatives.fetch_add(1, AtomicOrdering::Relaxed);
+                self.stats_bloom_negatives
+                    .fetch_add(1, AtomicOrdering::Relaxed);
             } else {
-                self.stats_bloom_positives.fetch_add(1, AtomicOrdering::Relaxed);
+                self.stats_bloom_positives
+                    .fetch_add(1, AtomicOrdering::Relaxed);
                 if entry_opt.is_some() {
-                    self.stats_bloom_true_positives.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_bloom_true_positives
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                 } else {
-                    self.stats_bloom_false_positives.fetch_add(1, AtomicOrdering::Relaxed);
+                    self.stats_bloom_false_positives
+                        .fetch_add(1, AtomicOrdering::Relaxed);
                 }
             }
         }
@@ -897,8 +915,12 @@ impl LsmEngine {
             bloom_checks: self.stats_bloom_checks.load(AtomicOrdering::Relaxed),
             bloom_negatives: self.stats_bloom_negatives.load(AtomicOrdering::Relaxed),
             bloom_positives: self.stats_bloom_positives.load(AtomicOrdering::Relaxed),
-            bloom_true_positives: self.stats_bloom_true_positives.load(AtomicOrdering::Relaxed),
-            bloom_false_positives: self.stats_bloom_false_positives.load(AtomicOrdering::Relaxed),
+            bloom_true_positives: self
+                .stats_bloom_true_positives
+                .load(AtomicOrdering::Relaxed),
+            bloom_false_positives: self
+                .stats_bloom_false_positives
+                .load(AtomicOrdering::Relaxed),
             sstables_opened: self.stats_sstables_opened.load(AtomicOrdering::Relaxed),
             data_blocks_read: self.stats_data_blocks_read.load(AtomicOrdering::Relaxed),
             data_bytes_read: self.stats_data_bytes_read.load(AtomicOrdering::Relaxed),
@@ -909,19 +931,26 @@ impl LsmEngine {
     pub fn reset_read_stats(&self) {
         self.stats_point_lookups.store(0, AtomicOrdering::Relaxed);
         self.stats_memtable_hits.store(0, AtomicOrdering::Relaxed);
-        self.stats_range_pruned_tables.store(0, AtomicOrdering::Relaxed);
+        self.stats_range_pruned_tables
+            .store(0, AtomicOrdering::Relaxed);
         self.stats_bloom_checks.store(0, AtomicOrdering::Relaxed);
         self.stats_bloom_negatives.store(0, AtomicOrdering::Relaxed);
         self.stats_bloom_positives.store(0, AtomicOrdering::Relaxed);
-        self.stats_bloom_true_positives.store(0, AtomicOrdering::Relaxed);
-        self.stats_bloom_false_positives.store(0, AtomicOrdering::Relaxed);
+        self.stats_bloom_true_positives
+            .store(0, AtomicOrdering::Relaxed);
+        self.stats_bloom_false_positives
+            .store(0, AtomicOrdering::Relaxed);
         self.stats_sstables_opened.store(0, AtomicOrdering::Relaxed);
-        self.stats_data_blocks_read.store(0, AtomicOrdering::Relaxed);
+        self.stats_data_blocks_read
+            .store(0, AtomicOrdering::Relaxed);
         self.stats_data_bytes_read.store(0, AtomicOrdering::Relaxed);
     }
 
     /// Forces synchronous compaction of `level` into `level + 1`.
-    pub fn compact_level(&mut self, level: usize) -> Result<Option<CompactionSummary>, StorageError> {
+    pub fn compact_level(
+        &mut self,
+        level: usize,
+    ) -> Result<Option<CompactionSummary>, StorageError> {
         self.compact_level_with_failpoint(level, None)
     }
 
@@ -1044,10 +1073,9 @@ fn compactor_worker_loop(shared: Arc<CompactorShared>) {
             status.in_progress = true;
         }
 
-        if let Ok(scratch) = ScratchDir::open_with_fs(
-            shared.scratch.root(),
-            Arc::clone(shared.scratch.fs()),
-        ) {
+        if let Ok(scratch) =
+            ScratchDir::open_with_fs(shared.scratch.root(), Arc::clone(shared.scratch.fs()))
+        {
             let scratch = scratch.with_quota(shared.scratch.quota());
             if shared.auto_compaction.load(AtomicOrdering::Relaxed) {
                 loop {
@@ -1114,7 +1142,9 @@ fn level_capacity(options: &CompactionOptions, level: usize) -> u64 {
     } else {
         let mult = options.level_size_multiplier as u64;
         let exp = (level - 1) as u32;
-        options.l1_base_bytes.saturating_mul(mult.saturating_pow(exp))
+        options
+            .l1_base_bytes
+            .saturating_mul(mult.saturating_pow(exp))
     }
 }
 
@@ -1133,9 +1163,7 @@ fn pick_level_to_compact(manifest: &Manifest, options: &CompactionOptions) -> Op
 }
 
 fn pick_level_to_compact_auto(manifest: &Manifest, options: &CompactionOptions) -> Option<usize> {
-    if !manifest.levels.is_empty()
-        && manifest.levels[0].len() >= options.l0_trigger_files.max(1)
-    {
+    if !manifest.levels.is_empty() && manifest.levels[0].len() >= options.l0_trigger_files.max(1) {
         return Some(0);
     }
     for lvl in 1..manifest.levels.len().saturating_sub(1) {
@@ -1165,8 +1193,18 @@ fn run_compaction_on_level(
         if manifest.levels[0].is_empty() {
             return Ok(None);
         }
-        let min_key = manifest.levels[0].iter().map(|m| &m.min_key).min().unwrap().clone();
-        let max_key = manifest.levels[0].iter().map(|m| &m.max_key).max().unwrap().clone();
+        let min_key = manifest.levels[0]
+            .iter()
+            .map(|m| &m.min_key)
+            .min()
+            .unwrap()
+            .clone();
+        let max_key = manifest.levels[0]
+            .iter()
+            .map(|m| &m.max_key)
+            .max()
+            .unwrap()
+            .clone();
 
         let mut ids: Vec<u64> = manifest.levels[0].iter().map(|m| m.table_id).collect();
         for g in &manifest.levels[1] {
@@ -1208,7 +1246,9 @@ fn run_compaction_on_level(
                 let mut found_overlap = false;
                 for k in (target_level + 1)..manifest.levels.len() {
                     for meta in &manifest.levels[k] {
-                        if key.as_slice() >= meta.min_key.as_slice() && key.as_slice() <= meta.max_key.as_slice() {
+                        if key.as_slice() >= meta.min_key.as_slice()
+                            && key.as_slice() <= meta.max_key.as_slice()
+                        {
                             found_overlap = true;
                             break;
                         }
@@ -1285,7 +1325,9 @@ fn run_compaction_on_level(
     }
 
     if failpoint == Some("crash_after_output_sst_before_manifest") {
-        return Err(StorageError::FailpointInjected("crash_after_output_sst_before_manifest".to_string()));
+        return Err(StorageError::FailpointInjected(
+            "crash_after_output_sst_before_manifest".to_string(),
+        ));
     }
 
     if failpoint == Some("crash_mid_manifest_tmp") {
@@ -1294,25 +1336,24 @@ fn run_compaction_on_level(
             .fs()
             .write(&man_tmp, b"corrupted_manifest_partial_bytes_bad_crc")?;
         scratch.fs().sync_dir(scratch.root())?;
-        return Err(StorageError::FailpointInjected("crash_mid_manifest_tmp".to_string()));
+        return Err(StorageError::FailpointInjected(
+            "crash_mid_manifest_tmp".to_string(),
+        ));
     }
 
     check_failpoint("compaction_after_output_before_manifest");
 
-    let mut summary = manifest.apply_compaction(
-        level,
-        target_level,
-        &input_table_ids,
-        new_tables,
-        scratch,
-    )?;
+    let mut summary =
+        manifest.apply_compaction(level, target_level, &input_table_ids, new_tables, scratch)?;
     summary.keys_dropped = keys_dropped;
     summary.tombstones_dropped = tombstones_dropped;
 
     check_failpoint("compaction_after_manifest_before_input_delete");
 
     if failpoint == Some("crash_after_manifest_before_input_delete") {
-        return Err(StorageError::FailpointInjected("crash_after_manifest_before_input_delete".to_string()));
+        return Err(StorageError::FailpointInjected(
+            "crash_after_manifest_before_input_delete".to_string(),
+        ));
     }
 
     for &id in &input_table_ids {
@@ -1326,14 +1367,12 @@ fn run_compaction_on_level(
     Ok(Some(summary))
 }
 
-fn inject_mid_output_tmp_failpoint(
-    scratch: &ScratchDir,
-    out_id: u64,
-) -> Result<(), StorageError> {
+fn inject_mid_output_tmp_failpoint(scratch: &ScratchDir, out_id: u64) -> Result<(), StorageError> {
     let tmp_path = scratch.resolve_and_validate(crate::sstable::sst_temp_file_name(out_id))?;
-    scratch
-        .fs()
-        .write(&tmp_path, b"torn_halfway_written_data_blocks_and_incomplete_footer")?;
+    scratch.fs().write(
+        &tmp_path,
+        b"torn_halfway_written_data_blocks_and_incomplete_footer",
+    )?;
     scratch.fs().sync_dir(scratch.root())?;
     Err(StorageError::FailpointInjected(
         "crash_mid_output_tmp".to_string(),

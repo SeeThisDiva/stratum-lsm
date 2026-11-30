@@ -2,8 +2,14 @@
 name = "stratum-lsm"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.80"
 authors = ["Dev Gupta"]
-description = "LSM-tree key-value storage engine from scratch in Rust (standard library only)"
+license = "MIT"
+repository = "https://github.com/SeeThisDiva/stratum-lsm"
+readme = "README.md"
+description = "Crash-durable LSM-tree key-value storage engine built from scratch in pure Rust (zero external dependencies, zero unsafe code)"
+keywords = ["lsm-tree", "storage-engine", "key-value", "crash-recovery", "database"]
+categories = ["database-implementations", "data-structures"]
 
 [dependencies]
 # Strictly zero external dependencies. Standard library only.

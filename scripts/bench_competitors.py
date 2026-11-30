@@ -176,7 +176,7 @@ def make_result(
         f"{name:<32} | {ops:>8} ops | {elapsed:>7.3f} s | {ops_per_sec:>10.1f} ops/s | "
         f"{mib_per_sec:>6.2f} MiB/s | p50={lat['p50_us']:>8.1f}us p99={lat['p99_us']:>8.1f}us "
         f"p99.9={lat['p999_us']:>9.1f}us max={lat['max_us']:>9.1f}us | SAF={saf:.2f}x | {extra_note}"
-    )
+)
     return row
 
 
@@ -186,7 +186,7 @@ def rocksdb_options(write_buf_bytes: int, compress: bool = False) -> rocksdict.O
     opts.set_write_buffer_size(write_buf_bytes)
     opts.set_compression_type(
         rocksdict.DBCompressionType.lz4() if compress else rocksdict.DBCompressionType.none()
-    )
+)
     bbto = rocksdict.BlockBasedOptions()
     bbto.set_bloom_filter(10.0, False)
     opts.set_block_based_table_factory(bbto)
@@ -244,8 +244,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             sync_ops * (16 + VALUE_LEN),
             len(uniq) * (16 + VALUE_LEN),
             extra_note="WriteOptions.sync=True no_comp",
-        )
-    )
+)
+)
 
     # 2a & 2b. Buffered sequential and random writes (WriteOptions.sync = False + final flush_wal(True))
     for seq in (True, False):
@@ -284,8 +284,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
                 buf_ops * (16 + VALUE_LEN),
                 len(uniq) * (16 + VALUE_LEN),
                 extra_note="buffered+flush_wal(True)",
-            )
-        )
+)
+)
 
     # 3. Reads & 100-key range scans
     rng = XorShift64(BENCH_SEED ^ 0x2222)
@@ -360,8 +360,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             read_queries * (16 + VALUE_LEN),
             live_bytes,
             extra_note="compacted_bloom_10bpk",
-        )
-    )
+)
+)
     results.append(
         make_result(
             "rocksdb_get_miss_bloom",
@@ -372,8 +372,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             read_queries * 16,
             live_bytes,
             extra_note="missing_keys_in_range",
-        )
-    )
+)
+)
     results.append(
         make_result(
             "rocksdb_scan_100",
@@ -384,8 +384,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             scanned_keys * (16 + VALUE_LEN),
             live_bytes,
             extra_note=f"keys_scanned={scanned_keys}",
-        )
-    )
+)
+)
 
     # 4. Compaction tail latency (quiescent vs active compaction)
     rng = XorShift64(BENCH_SEED ^ 0x3333)
@@ -414,8 +414,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             quiescent_ops * (16 + VALUE_LEN),
             quiescent_ops * (16 + VALUE_LEN),
             extra_note="16MiB_memtable",
-        )
-    )
+)
+)
 
     # 4a-active
     key_space = max(200, storm_ops // 5)
@@ -447,8 +447,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             storm_ops * (16 + VALUE_LEN),
             key_space * (16 + VALUE_LEN),
             extra_note="128KiB_memtable_auto_compact",
-        )
-    )
+)
+)
 
     # 4b: Read latency during concurrent manual compaction vs quiescent
     keys_per_batch = 40 if read_probes <= 300 else 400
@@ -495,8 +495,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             read_probes * (16 + VALUE_LEN),
             total_keys * (16 + VALUE_LEN),
             extra_note="concurrent_compact_range",
-        )
-    )
+)
+)
     results.append(
         make_result(
             "rocksdb_read_quiescent",
@@ -507,8 +507,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
             read_probes * (16 + VALUE_LEN),
             total_keys * (16 + VALUE_LEN),
             extra_note="post_compaction",
-        )
-    )
+)
+)
 
     # 5. Space Amplification (uncompressed & LZ4) before & after compact_range
     for compress in (False, True):
@@ -552,8 +552,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
                 total_logical,
                 live_logical,
                 extra_note=f"comp={cname} pre_compact",
-            )
-        )
+)
+)
         results.append(
             make_result(
                 f"rocksdb_amp_post_{cname}",
@@ -564,8 +564,8 @@ def bench_rocksdb(quick: bool) -> list[dict[str, Any]]:
                 total_logical,
                 live_logical,
                 extra_note=f"comp={cname} post_compact",
-            )
-        )
+)
+)
 
     return results
 
@@ -613,8 +613,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             sync_ops * (16 + VALUE_LEN),
             len(uniq) * (16 + VALUE_LEN),
             extra_note=f"sync=True 1op/txn active={active_b} phys={phys_b}",
-        )
-    )
+)
+)
 
     # 2a & 2b: LMDB No-Sync writes (1 op/txn for API parity + batched single-txn reference)
     for seq in (True, False):
@@ -651,8 +651,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
                 buf_ops * (16 + VALUE_LEN),
                 len(uniq) * (16 + VALUE_LEN),
                 extra_note=f"sync=False 1op/txn + final env.sync active={active_b}",
-            )
-        )
+)
+)
 
     # Single batched write transaction reference (LMDB ideal batch write path)
     rng = XorShift64(BENCH_SEED ^ 0x1111)
@@ -678,8 +678,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             buf_ops * (16 + VALUE_LEN),
             buf_ops * (16 + VALUE_LEN),
             extra_note=f"1_batch_write_txn + env.sync active={active_b}",
-        )
-    )
+)
+)
 
     # 3. LMDB Point Hits, Point Misses, and 100-key Range Scans (B+Tree mmap)
     rng = XorShift64(BENCH_SEED ^ 0x2222)
@@ -752,8 +752,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             read_queries * (16 + VALUE_LEN),
             live_bytes,
             extra_note="mmap_btree_isolated_read_txn",
-        )
-    )
+)
+)
     results.append(
         make_result(
             "lmdb_get_miss",
@@ -764,8 +764,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             read_queries * 16,
             live_bytes,
             extra_note="mmap_btree_isolated_read_txn",
-        )
-    )
+)
+)
     results.append(
         make_result(
             "lmdb_scan_100",
@@ -776,8 +776,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             scanned_keys * (16 + VALUE_LEN),
             live_bytes,
             extra_note=f"keys_scanned={scanned_keys}",
-        )
-    )
+)
+)
 
     # 5. LMDB Space Amplification (CoW B+Tree over 5 overwrite rounds + 20% deletes)
     rng = XorShift64(BENCH_SEED ^ 0x4444)
@@ -811,8 +811,8 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
             total_logical,
             live_logical,
             extra_note=f"pgno_alloc={alloc_b} active_pages={active_b} win_prealloc={phys_b} last_pgno={last_pgno}",
-        )
-    )
+)
+)
 
     return results
 
@@ -826,7 +826,7 @@ def main() -> int:
     print(
         f"=== Phase 8 Competitor Benchmark Suite (RocksDB {rocksdict.__version__ if hasattr(rocksdict, '__version__') else 'rocksdict'} & "
         f"LMDB {lmdb.version()}, OS={platform.system()} {platform.release()}, mode={'quick' if args.quick else 'full'}) ==="
-    )
+)
     all_results: list[dict[str, Any]] = []
     all_results.extend(bench_rocksdb(args.quick))
     all_results.extend(bench_lmdb(args.quick))

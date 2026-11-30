@@ -10,8 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use stratum_lsm::{
-    ChildProcessGuard, CompactionOptions, CountingFs, LsmEngine, ScratchDir, SimFs,
-    WalSyncPolicy,
+    ChildProcessGuard, CompactionOptions, CountingFs, LsmEngine, ScratchDir, SimFs, WalSyncPolicy,
 };
 
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -39,9 +38,12 @@ fn test_counting_fs_rule7_fsync_verification() {
     // 1. SyncAll must issue >= N sync_all calls and 0 per-op sync_data calls
     let (dir_all, scratch_all, count_all) = unique_scratch("rule7_sync_all");
     {
-        let mut engine =
-            LsmEngine::open_with_sync_policy(scratch_all.clone(), WalSyncPolicy::SyncAll, 1024 * 1024)
-                .expect("open SyncAll");
+        let mut engine = LsmEngine::open_with_sync_policy(
+            scratch_all.clone(),
+            WalSyncPolicy::SyncAll,
+            1024 * 1024,
+        )
+        .expect("open SyncAll");
         assert_eq!(engine.sync_policy(), WalSyncPolicy::SyncAll);
         assert!(engine.sync_mode());
         count_all.reset();
@@ -57,7 +59,7 @@ fn test_counting_fs_rule7_fsync_verification() {
         let snap = count_all.snapshot();
         assert!(
             snap.sync_all_calls >= ops as u64,
-            "Rule 7: expected >= {} sync_all calls, got {}",
+            "fsync barrier: expected >= {} sync_all calls, got {}",
             ops,
             snap.sync_all_calls
         );
@@ -90,7 +92,7 @@ fn test_counting_fs_rule7_fsync_verification() {
         let snap = count_data.snapshot();
         assert!(
             snap.sync_data_calls >= ops as u64,
-            "Rule 7: expected >= {} sync_data calls, got {}",
+            "fsync barrier: expected >= {} sync_data calls, got {}",
             ops,
             snap.sync_data_calls
         );
@@ -102,9 +104,12 @@ fn test_counting_fs_rule7_fsync_verification() {
     // 3. WalSyncPolicy::None must issue 0 per-op WAL sync calls until explicit sync/flush
     let (dir_none, scratch_none, count_none) = unique_scratch("rule7_none");
     {
-        let mut engine =
-            LsmEngine::open_with_sync_policy(scratch_none.clone(), WalSyncPolicy::None, 1024 * 1024)
-                .expect("open None");
+        let mut engine = LsmEngine::open_with_sync_policy(
+            scratch_none.clone(),
+            WalSyncPolicy::None,
+            1024 * 1024,
+        )
+        .expect("open None");
         assert_eq!(engine.sync_policy(), WalSyncPolicy::None);
         assert!(!engine.sync_mode());
         count_none.reset();
@@ -152,8 +157,8 @@ fn test_wal_sync_policy_sync_data_and_sync_all_recovery() {
 
         let reopened_scratch =
             ScratchDir::open_with_fs(&root, sim_fs.clone()).expect("reopen scratch");
-        let recovered = LsmEngine::open_with_sync_policy(reopened_scratch, policy, 64 * 1024)
-            .expect("recover");
+        let recovered =
+            LsmEngine::open_with_sync_policy(reopened_scratch, policy, 64 * 1024).expect("recover");
         for i in 0..30 {
             let val = recovered
                 .get(format!("p_key_{:03}", i).as_bytes())
@@ -217,7 +222,11 @@ fn test_space_and_write_amplification_lifecycle() {
         post_saf
     );
     assert!(post_waf >= pre_waf && pre_waf >= 1.0);
-    assert!(post_saf < 1.5, "Unexpectedly high post-compaction SAF: {:.2}", post_saf);
+    assert!(
+        post_saf < 1.5,
+        "Unexpectedly high post-compaction SAF: {:.2}",
+        post_saf
+    );
 
     drop(engine);
     let _ = fs::remove_dir_all(&dir);
@@ -245,7 +254,11 @@ fn test_phase8_bench_cli_quick_mode() {
     let child = cmd.spawn().expect("spawn phase8_bench --quick");
     let mut guard = ChildProcessGuard::new(child, "phase8_bench_quick");
     let status = guard.wait().expect("wait phase8_bench");
-    assert!(status.success(), "phase8_bench --quick exited with {}", status);
+    assert!(
+        status.success(),
+        "phase8_bench --quick exited with {}",
+        status
+    );
 
     let json = fs::read_to_string(&json_path).expect("read quick json report");
     assert!(json.contains("\"name\": \"stratum_sync_all\""));

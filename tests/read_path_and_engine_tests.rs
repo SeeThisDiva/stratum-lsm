@@ -160,7 +160,10 @@ fn test_auto_flush_threshold_and_crash_recovery_with_torn_wal_and_orphans() {
     // Reopen engine and verify recovery + orphan cleanup
     let recovered_engine = LsmEngine::open(reopened_scratch, true).unwrap();
     assert_eq!(
-        recovered_engine.last_open_summary().wal_recovery.truncated_bytes,
+        recovered_engine
+            .last_open_summary()
+            .wal_recovery
+            .truncated_bytes,
         9
     );
     assert_eq!(
@@ -301,10 +304,7 @@ fn test_adversarial_5000_ops_engine_oracle_fuzz_across_flushes_and_restarts() {
                 .collect();
 
             let expected_scan: Vec<(Vec<u8>, Vec<u8>)> = oracle
-                .range((
-                    Bound::Included(lo.clone()),
-                    Bound::Included(hi.clone()),
-                ))
+                .range((Bound::Included(lo.clone()), Bound::Included(hi.clone())))
                 .filter_map(|(k, v)| v.as_ref().map(|val| (k.clone(), val.clone())))
                 .collect();
 
@@ -320,9 +320,8 @@ fn test_adversarial_5000_ops_engine_oracle_fuzz_across_flushes_and_restarts() {
             // SIMULATED RESTART (drop engine, reopen from disk, verify state)
             drop(engine.take());
             let reopened_scratch = ScratchDir::open(&dir).unwrap();
-            engine = Some(
-                LsmEngine::open_with_flush_threshold(reopened_scratch, false, 2048).unwrap(),
-            );
+            engine =
+                Some(LsmEngine::open_with_flush_threshold(reopened_scratch, false, 2048).unwrap());
         }
     }
 
@@ -364,8 +363,7 @@ fn test_merge_entry_iter_preserves_winning_tombstones_for_compaction() {
         ]
     );
 
-    let merged_scan: Vec<(Vec<u8>, Vec<u8>)> =
-        MergeScanIter::new(vec![run_old, run_new]).collect();
+    let merged_scan: Vec<(Vec<u8>, Vec<u8>)> = MergeScanIter::new(vec![run_old, run_new]).collect();
     assert_eq!(
         merged_scan,
         vec![

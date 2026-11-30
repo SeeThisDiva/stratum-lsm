@@ -20,7 +20,12 @@ static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
 fn unique_test_scratch(name: &str) -> (PathBuf, ScratchDir) {
     let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_wal_test_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_wal_test_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     let _ = fs::remove_dir_all(&p);
     let scratch = ScratchDir::create(&p).expect("scratch dir creation must succeed");
     (p, scratch)
@@ -392,10 +397,7 @@ fn test_wal_tail_truncation_short_body() {
     drop(file);
 
     let torn_len = (WAL_RECORD_HEADER_SIZE + 7) as u64;
-    assert_eq!(
-        fs::metadata(&resolved).unwrap().len(),
-        valid_len + torn_len
-    );
+    assert_eq!(fs::metadata(&resolved).unwrap().len(), valid_len + torn_len);
 
     // Recovery must detect short body and truncate back to valid_len
     let mut memtable = Memtable::new();
@@ -723,9 +725,7 @@ fn test_wal_adversarial_byte_by_byte_truncation() {
     // Truncate to every possible byte boundary [0..=total_len]
     for b in 0..=total_len as usize {
         let truncated_file_name = format!("trunc_{}.wal", b);
-        let trunc_resolved = scratch
-            .resolve_and_validate(&truncated_file_name)
-            .unwrap();
+        let trunc_resolved = scratch.resolve_and_validate(&truncated_file_name).unwrap();
         fs::write(&trunc_resolved, &orig_bytes[0..b]).unwrap();
 
         let mut memtable = Memtable::new();
@@ -765,7 +765,9 @@ fn test_wal_exhaustive_tail_bit_flip() {
 
     // Write 3 records
     let mut writer = WalWriter::open(wal_path, &scratch, true).unwrap();
-    writer.append(1, WalRecordKind::Put, b"first", b"1").unwrap();
+    writer
+        .append(1, WalRecordKind::Put, b"first", b"1")
+        .unwrap();
     writer
         .append(2, WalRecordKind::Put, b"second", b"2")
         .unwrap();
@@ -830,7 +832,9 @@ fn test_wal_reader_direct_api() {
 
     let mut writer = WalWriter::open(wal_path, &scratch, true).unwrap();
     writer.append(10, WalRecordKind::Put, b"k1", b"v1").unwrap();
-    writer.append(11, WalRecordKind::Delete, b"k1", b"").unwrap();
+    writer
+        .append(11, WalRecordKind::Delete, b"k1", b"")
+        .unwrap();
     let total_written = writer.bytes_written();
     drop(writer);
 

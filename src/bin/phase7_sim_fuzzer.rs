@@ -1,5 +1,5 @@
 //! Milestone M3: In-process `SimFs` crash-durability fuzzer and 4-site
-//! `fsync`-omission mutation check (`AGENT_GUIDE.md` §8.2 & §8.3).
+//! `fsync`-omission mutation check (the durability specification & §8.3).
 //!
 //! Exercises `LsmEngine` over `SimFs` across seeded crash-restart cycles with
 //! random `put`, `overwrite`, `delete`, `flush`, `compact_level`, `compact_all`,
@@ -121,7 +121,7 @@ fn parse_args() -> Result<CliConfig, String> {
             "--help" | "-h" => {
                 println!(
                     "Usage: phase7_sim_fuzzer [--cycles N] [--seed U64] [--threads N] [--epoch-len N] [--idempotency-every N] [--mutation-check]"
-                );
+);
                 std::process::exit(0);
             }
             other => {
@@ -208,8 +208,10 @@ fn run_worker_cycles(
     target_cycles: u64,
 ) -> Result<FuzzStats, String> {
     let mut stats = FuzzStats::default();
-    let shard_seed =
-        base_seed ^ ((shard_id as u64).wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let shard_seed = base_seed
+        ^ ((shard_id as u64)
+            .wrapping_add(1)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let mut rng = XorShift64::new(shard_seed);
 
     let mut remaining = total_cycles;
@@ -232,17 +234,14 @@ fn run_worker_cycles(
             .l0_trigger_files(3)
             .target_file_size(4096);
 
-        let mut engine = LsmEngine::open_with_flush_threshold(
-            scratch.clone(),
-            true,
-            DEFAULT_FLUSH_THRESHOLD,
-        )
-        .map_err(|e| {
-            format!(
-                "shard {} seed {:#x} epoch {} initial open failed: {}",
-                shard_id, shard_seed, epoch_idx, e
-            )
-        })?;
+        let mut engine =
+            LsmEngine::open_with_flush_threshold(scratch.clone(), true, DEFAULT_FLUSH_THRESHOLD)
+                .map_err(|e| {
+                    format!(
+                        "shard {} seed {:#x} epoch {} initial open failed: {}",
+                        shard_id, shard_seed, epoch_idx, e
+                    )
+                })?;
         engine.set_compaction_options(compaction_opts.clone());
 
         for cycle_in_epoch in 0..batch {
@@ -354,10 +353,7 @@ fn run_worker_cycles(
                     0 => rng.next_range(1, WAL_RECORD_HEADER_SIZE.min(encoded.len())),
                     1 => rng.next_range(
                         WAL_RECORD_HEADER_SIZE,
-                        encoded
-                            .len()
-                            .saturating_sub(1)
-                            .max(WAL_RECORD_HEADER_SIZE),
+                        encoded.len().saturating_sub(1).max(WAL_RECORD_HEADER_SIZE),
                     ),
                     _ => encoded.len(),
                 };
@@ -493,7 +489,7 @@ fn run_worker_cycles(
                         global_cycle,
                         summary2.wal_recovery.truncated_bytes,
                         summary2.orphan_cleanup.total_removed()
-                    ));
+));
                 }
 
                 let second_scan: Vec<(Vec<u8>, Vec<u8>)> = recovered2
@@ -504,9 +500,9 @@ fn run_worker_cycles(
                     return Err(format!(
                         "Invariant 6 violation on cycle {}: scan changed after crash-during-recovery",
                         global_cycle
-                    ));
+));
                 }
-                if global_cycle.is_multiple_of(500) {
+                if global_cycle % (500) == 0 {
                     drop(recovered2);
                     let idemp_seed2 = rng.next_u64();
                     verify_simfs_recovery_idempotency(
@@ -522,7 +518,12 @@ fn run_worker_cycles(
                         true,
                         DEFAULT_FLUSH_THRESHOLD,
                     )
-                    .map_err(|e| format!("reopen after verify_simfs_recovery_idempotency failed: {}", e))?;
+                    .map_err(|e| {
+                        format!(
+                            "reopen after verify_simfs_recovery_idempotency failed: {}",
+                            e
+                        )
+                    })?;
                     recovered2.set_compaction_options(compaction_opts.clone());
                 }
                 stats.idempotency_checks += 1;
@@ -533,7 +534,7 @@ fn run_worker_cycles(
 
             stats.cycles_completed += 1;
             let done = global_progress.fetch_add(1, Ordering::Relaxed) + 1;
-            if target_cycles >= 100_000 && done.is_multiple_of(100_000) {
+            if target_cycles >= 100_000 && done % (100_000) == 0 {
                 eprintln!("[progress] {}/{} cycles completed...", done, target_cycles);
             }
         }
@@ -676,7 +677,7 @@ fn main() {
     println!(
         "Starting Phase 7 SimFs Crash-Durability Fuzzer: cycles={}, seed={:#x}, threads={}, epoch_len={}, idempotency_every={}",
         cfg.cycles, cfg.seed, cfg.threads, cfg.epoch_len, cfg.idempotency_every
-    );
+);
 
     let threads = cfg.threads.min(cfg.cycles.max(1) as usize);
     let base_per_thread = cfg.cycles / threads as u64;
@@ -734,9 +735,15 @@ fn main() {
         + total_stats.compaction_failpoint_injections;
 
     println!("=== SimFs Fuzzer Summary ===");
-    println!("Crash-restart cycles      : {}", total_stats.cycles_completed);
+    println!(
+        "Crash-restart cycles      : {}",
+        total_stats.cycles_completed
+    );
     println!("Simulated crashes total   : {}", total_stats.sim_crashes);
-    println!("Idempotency checks (Inv6) : {}", total_stats.idempotency_checks);
+    println!(
+        "Idempotency checks (Inv6) : {}",
+        total_stats.idempotency_checks
+    );
     println!(
         "Total operations          : {} (puts={}, overwrites={}, deletes={}, flushes={}, compactions={}, scans={})",
         total_ops,
@@ -746,7 +753,7 @@ fn main() {
         total_stats.flushes,
         total_stats.compactions,
         total_stats.scans
-    );
+);
     println!(
         "Simulated faults injected : {} (dirty_files_torn={}, pending_bytes_discarded={}, dir_ops_kept={}, dir_ops_dropped={}, in_flight_wal={}, orphan_tmp={}, compaction_fp={})",
         total_faults,
@@ -757,7 +764,7 @@ fn main() {
         total_stats.in_flight_wal_injections,
         total_stats.orphan_tmp_injections,
         total_stats.compaction_failpoint_injections
-    );
+);
     println!("Lost acknowledged writes  : 0");
     println!("Torn records breaking rec.: 0");
     println!(
@@ -783,7 +790,11 @@ fn main() {
                         r.detail
                     );
                 }
-                println!("Mutation check detections : {}/{}", caught_count, results.len());
+                println!(
+                    "Mutation check detections : {}/{}",
+                    caught_count,
+                    results.len()
+                );
             }
             Err(e) => {
                 eprintln!("MUTATION CHECK FAILED: {}", e);

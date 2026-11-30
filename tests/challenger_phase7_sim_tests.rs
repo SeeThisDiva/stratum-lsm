@@ -30,7 +30,11 @@ fn encode_wal_record(seq: u64, kind: WalRecordKind, key: &[u8], val: &[u8]) -> V
 
 #[test]
 fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
-    let seeds = [0x1010_2020_3030_4040u64, 0xBEEF_CAFE_0000_0002u64, 0x9988_7766_5544_3322u64];
+    let seeds = [
+        0x1010_2020_3030_4040u64,
+        0xBEEF_CAFE_0000_0002u64,
+        0x9988_7766_5544_3322u64,
+    ];
     let flush_threshold = 384;
     let compaction_opts = CompactionOptions::default()
         .l0_trigger_files(2)
@@ -78,7 +82,9 @@ fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
             // Phase B: leave active WAL mutations unflushed + inject torn WAL tail & orphan .tmp
             let k_tail = all_keys[0].clone();
             let v_tail = b"durable_before_torn_tail".to_vec();
-            engine.put(k_tail.clone(), v_tail.clone()).expect("put durable tail");
+            engine
+                .put(k_tail.clone(), v_tail.clone())
+                .expect("put durable tail");
             oracle.apply_put(k_tail, v_tail);
 
             let next_seq = engine.memtable().next_seq();
@@ -87,7 +93,8 @@ fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
             drop(engine);
 
             // Unsynced partial WAL write
-            let torn = encode_wal_record(next_seq, WalRecordKind::Put, b"mc_k_01", b"in_flight_val");
+            let torn =
+                encode_wal_record(next_seq, WalRecordKind::Put, b"mc_k_01", b"in_flight_val");
             let wal_path = scratch
                 .resolve_and_validate(wal_file_name(active_wal))
                 .expect("wal path");
@@ -106,7 +113,10 @@ fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
             let tmp_path = scratch
                 .resolve_and_validate(format!("{:06}.sst.tmp", next_tid))
                 .expect("tmp path");
-            scratch.fs().write(&tmp_path, b"partial_sst_tmp").expect("write tmp");
+            scratch
+                .fs()
+                .write(&tmp_path, b"partial_sst_tmp")
+                .expect("write tmp");
         }
 
         // Initial crash before recovery
@@ -118,7 +128,10 @@ fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
             let recovered =
                 LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
                     .unwrap_or_else(|e| {
-                        panic!("seed {:#x} recovery round {} failed: {}", seed, crash_round, e)
+                        panic!(
+                            "seed {:#x} recovery round {} failed: {}",
+                            seed, crash_round, e
+                        )
                     });
 
             verify_invariants(&recovered, &oracle, None, &all_keys).unwrap_or_else(|e| {
@@ -236,9 +249,8 @@ fn challenger_repro_wal_rotation_before_manifest_then_compaction_loses_acknowled
     sim.crash(0xDEAD_BEEF);
 
     // Step 5: Reopen after second crash — cleanup_orphans removes 000002.wal (< active_wal_segment=3)!
-    let recovered2 =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("recover 2");
+    let recovered2 = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("recover 2");
     verify_invariants(&recovered2, &oracle, None, &all_keys)
         .expect("acknowledged k_unflushed must survive recovery + compaction + crash");
 }
@@ -268,7 +280,10 @@ fn challenger_repro_pure_api_quota_flush_then_compaction_loses_acknowledged_wal(
 
         // Acknowledge a write into 000002.wal
         engine
-            .put(b"k_ack_in_wal2".to_vec(), b"acknowledged_wal2_value".to_vec())
+            .put(
+                b"k_ack_in_wal2".to_vec(),
+                b"acknowledged_wal2_value".to_vec(),
+            )
             .expect("put ack in wal2");
         oracle.apply_put(
             b"k_ack_in_wal2".to_vec(),
@@ -281,14 +296,16 @@ fn challenger_repro_pure_api_quota_flush_then_compaction_loses_acknowledged_wal(
     let cur_bytes = scratch.calculate_total_size().expect("calc size");
     let tight_scratch = scratch.clone().with_quota(cur_bytes + 50);
     {
-        let mut engine =
-            LsmEngine::open_with_flush_threshold(tight_scratch, true, flush_threshold)
-                .expect("open tight");
+        let mut engine = LsmEngine::open_with_flush_threshold(tight_scratch, true, flush_threshold)
+            .expect("open tight");
         let flush_err = engine
             .flush()
             .expect_err("expected flush to fail with QuotaExceeded in manifest.save");
         assert!(
-            matches!(flush_err, StorageError::Safety(SafetyError::QuotaExceeded { .. })),
+            matches!(
+                flush_err,
+                StorageError::Safety(SafetyError::QuotaExceeded { .. })
+            ),
             "Expected QuotaExceeded, got {}",
             flush_err
         );
@@ -308,11 +325,11 @@ fn challenger_repro_pure_api_quota_flush_then_compaction_loses_acknowledged_wal(
 
     sim.crash(0xBEEF_DEAD);
 
-    let recovered2 =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("recover 2");
-    verify_invariants(&recovered2, &oracle, None, &all_keys)
-        .expect("acknowledged k_ack_in_wal2 must survive pure-API QuotaExceeded flush + compaction + crash");
+    let recovered2 = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("recover 2");
+    verify_invariants(&recovered2, &oracle, None, &all_keys).expect(
+        "acknowledged k_ack_in_wal2 must survive pure-API QuotaExceeded flush + compaction + crash",
+    );
 }
 
 // ============================================================================
@@ -344,13 +361,19 @@ fn challenger_simfs_unsynced_set_len_overwrite_rename_unlink_across_seeds() {
 
         {
             let mut f1 = sim
-                .open_file(&p_trunc, OpenOptionsSpec::new().read(true).write(true).create(true))
+                .open_file(
+                    &p_trunc,
+                    OpenOptionsSpec::new().read(true).write(true).create(true),
+                )
                 .unwrap();
             f1.write_all(b"DURABLE_0123456789_ABCDEF").unwrap();
             f1.sync_all().unwrap();
 
             let mut f2 = sim
-                .open_file(&p_over, OpenOptionsSpec::new().read(true).write(true).create(true))
+                .open_file(
+                    &p_over,
+                    OpenOptionsSpec::new().read(true).write(true).create(true),
+                )
                 .unwrap();
             f2.write_all(b"AAAA_BBBB_CCCC_DDDD").unwrap();
             f2.sync_all().unwrap();
@@ -397,11 +420,17 @@ fn challenger_simfs_unsynced_set_len_overwrite_rename_unlink_across_seeds() {
         } else if b1.starts_with(b"DURABLE_") && b1.len() <= 12 {
             saw_trunc_apply = true;
         } else {
-            panic!("Unexpected trunc+extend crash bytes on seed {}: {:?}", seed, b1);
+            panic!(
+                "Unexpected trunc+extend crash bytes on seed {}: {:?}",
+                seed, b1
+            );
         }
 
         let b2 = sim.read(&p_over).unwrap();
-        assert!(b2.starts_with(b"AAAA_"), "Durable prefix before dirty_from_offset corrupted");
+        assert!(
+            b2.starts_with(b"AAAA_"),
+            "Durable prefix before dirty_from_offset corrupted"
+        );
         if b2 != b"AAAA_BBBB_CCCC_DDDD" {
             saw_overwrite_effect = true;
         }
@@ -480,7 +509,9 @@ fn challenger_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilienc
             let next_tid = engine.manifest().next_table_id;
             drop(engine);
 
-            let wal_path = scratch.resolve_and_validate(wal_file_name(active_wal)).unwrap();
+            let wal_path = scratch
+                .resolve_and_validate(wal_file_name(active_wal))
+                .unwrap();
             let durable_wal_len = sim.metadata_len(&wal_path).unwrap();
 
             // Unsynced tail append + unsynced partial overwrite in appended region + orphan tmp rename
@@ -489,7 +520,8 @@ fn challenger_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilienc
                     .open_file(&wal_path, OpenOptionsSpec::new().read(true).write(true))
                     .unwrap();
                 wf.seek(SeekFrom::Start(durable_wal_len)).unwrap();
-                wf.write_all(b"GARBAGE_UNSYNCED_TAIL_BYTES_1234567890").unwrap();
+                wf.write_all(b"GARBAGE_UNSYNCED_TAIL_BYTES_1234567890")
+                    .unwrap();
                 // Unsynced set_len inside the unsynced region
                 wf.set_len(durable_wal_len + 10).unwrap();
                 wf.seek(SeekFrom::Start(durable_wal_len + 2)).unwrap();
@@ -533,8 +565,15 @@ fn challenger_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilienc
             .unwrap_or_else(|e| panic!("seed {:#x} invariant failed: {}", seed, e));
         drop(recovered);
 
-        verify_simfs_recovery_idempotency(&scratch, &sim, seed ^ 0x9999, true, flush_threshold, &all_keys)
-            .unwrap_or_else(|e| panic!("seed {:#x} idempotency failed: {}", seed, e));
+        verify_simfs_recovery_idempotency(
+            &scratch,
+            &sim,
+            seed ^ 0x9999,
+            true,
+            flush_threshold,
+            &all_keys,
+        )
+        .unwrap_or_else(|e| panic!("seed {:#x} idempotency failed: {}", seed, e));
     }
 }
 
@@ -545,8 +584,9 @@ fn challenger_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilienc
 #[test]
 fn challenger_multilevel_l0_l1_l2_tombstone_shadowing_no_resurrection_under_simfs() {
     let sim = SimFs::new();
-    let scratch = ScratchDir::create_with_fs("challenger_l0_l1_l2_tombstones", Arc::new(sim.clone()))
-        .expect("create scratch");
+    let scratch =
+        ScratchDir::create_with_fs("challenger_l0_l1_l2_tombstones", Arc::new(sim.clone()))
+            .expect("create scratch");
 
     let flush_threshold = 220;
     let compaction_opts = CompactionOptions::default()
@@ -580,7 +620,12 @@ fn challenger_multilevel_l0_l1_l2_tombstone_shadowing_no_resurrection_under_simf
         assert!(
             !engine.manifest().levels[2].is_empty(),
             "Expected L2 to contain SSTables after L1 exceeded l1_base_bytes=400, levels: {:?}",
-            engine.manifest().levels.iter().map(|l| l.len()).collect::<Vec<_>>()
+            engine
+                .manifest()
+                .levels
+                .iter()
+                .map(|l| l.len())
+                .collect::<Vec<_>>()
         );
 
         // Step 2: Overwrite half and delete the other half, flushing to L0 and compacting ONLY L0->L1
@@ -627,14 +672,20 @@ fn challenger_multilevel_l0_l1_l2_tombstone_shadowing_no_resurrection_under_simf
 
     sim.crash(0x3333_4444);
 
-    let recovered2 =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("recover 2");
+    let recovered2 = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("recover 2");
     verify_invariants(&recovered2, &oracle, None, &all_keys).expect("post-crash 2 invariants");
     drop(recovered2);
 
-    verify_simfs_recovery_idempotency(&scratch, &sim, 0x5555_6666, true, flush_threshold, &all_keys)
-        .expect("idempotency after L0->L1->L2 tombstone compaction");
+    verify_simfs_recovery_idempotency(
+        &scratch,
+        &sim,
+        0x5555_6666,
+        true,
+        flush_threshold,
+        &all_keys,
+    )
+    .expect("idempotency after L0->L1->L2 tombstone compaction");
 }
 
 // ============================================================================
@@ -650,7 +701,9 @@ fn challenger_scratch_dir_quota_overflow_and_sentinel_survival_across_crash() {
 
     // 1. Direct ScratchDir::create_child_file quota enforcement + sentinel survival across crash
     {
-        let mut f = scratch.create_child_file("fill.bin").expect("create fill.bin");
+        let mut f = scratch
+            .create_child_file("fill.bin")
+            .expect("create fill.bin");
         f.write_all(&vec![b'Q'; 900]).expect("write 900 bytes");
         f.sync_all().expect("sync fill.bin");
         sim.sync_dir(scratch.root()).expect("sync dir");
@@ -666,18 +719,24 @@ fn challenger_scratch_dir_quota_overflow_and_sentinel_survival_across_crash() {
 
     // Immediate crash must preserve .lsm-scratch sentinel and fill.bin
     sim.crash(0xABCD_1234);
-    assert!(scratch.verify_sentinel().is_ok(), "Sentinel lost after crash");
+    assert!(
+        scratch.verify_sentinel().is_ok(),
+        "Sentinel lost after crash"
+    );
     assert!(
         sim.exists(&scratch.root().join(SENTINEL_FILE_NAME)),
         ".lsm-scratch missing"
     );
-    scratch.remove_child_file("fill.bin").expect("remove fill.bin");
+    scratch
+        .remove_child_file("fill.bin")
+        .expect("remove fill.bin");
     sim.sync_dir(scratch.root()).expect("sync dir after unlink");
 
     // 2. Engine-level QuotaExceeded during flush/put -> immediate crash -> recover without panic/corruption
-    let quota_scratch = ScratchDir::create_with_fs("challenger_engine_quota", Arc::new(sim.clone()))
-        .expect("create engine quota scratch")
-        .with_quota(1200);
+    let quota_scratch =
+        ScratchDir::create_with_fs("challenger_engine_quota", Arc::new(sim.clone()))
+            .expect("create engine quota scratch")
+            .with_quota(1200);
     let flush_threshold = 220;
     let mut oracle = ReferenceOracle::new();
     let mut all_keys = Vec::new();
@@ -726,8 +785,15 @@ fn challenger_scratch_dir_quota_overflow_and_sentinel_survival_across_crash() {
         );
     }
     drop(recovered);
-    verify_simfs_recovery_idempotency(&raised_scratch, &sim, 0x1357_2468, true, flush_threshold, &all_keys)
-        .expect("idempotency after QuotaExceeded");
+    verify_simfs_recovery_idempotency(
+        &raised_scratch,
+        &sim,
+        0x1357_2468,
+        true,
+        flush_threshold,
+        &all_keys,
+    )
+    .expect("idempotency after QuotaExceeded");
 }
 
 // ============================================================================
@@ -739,7 +805,11 @@ fn run_multilevel_omit_sync_trial(omit_cfg: SimFsOmitSync, seed: u64) -> Result<
     let scratch = ScratchDir::create_with_fs("challenger_4site_ml", Arc::new(sim.clone()))
         .map_err(|e| format!("create scratch failed: {}", e))?;
 
-    let flush_threshold = if omit_cfg.omit_wal_sync { 64 * 1024 } else { 220 };
+    let flush_threshold = if omit_cfg.omit_wal_sync {
+        64 * 1024
+    } else {
+        220
+    };
     let compaction_opts = CompactionOptions::default()
         .l0_trigger_files(2)
         .l1_base_bytes(400)
@@ -861,7 +931,7 @@ fn challenger_4_site_omit_sync_multilevel_compaction_zero_blind_spots() {
             caught,
             "Blind spot detected: '{}' was NOT caught under multi-level compaction + flush workload!",
             name
-        );
+);
     }
 
     // Bonus check: verify timing requirement helper works cleanly

@@ -71,7 +71,10 @@ fn find_binary(compile_time_env: Option<&str>, bin_name: &str) -> PathBuf {
 }
 
 fn worker_bin() -> PathBuf {
-    find_binary(option_env!("CARGO_BIN_EXE_lsm_fuzz_worker"), "lsm_fuzz_worker")
+    find_binary(
+        option_env!("CARGO_BIN_EXE_lsm_fuzz_worker"),
+        "lsm_fuzz_worker",
+    )
 }
 
 fn kill_fuzzer_bin() -> PathBuf {
@@ -173,7 +176,10 @@ impl IpcProtocolTracker {
                     .take()
                     .unwrap_or_else(|| panic!("ACK PUT without preceding BEGIN: '{}'", line));
                 assert_eq!(pending.op_id, op_id, "op_id mismatch between BEGIN and ACK");
-                assert_eq!(pending.kind, "PUT", "op kind mismatch between BEGIN and ACK");
+                assert_eq!(
+                    pending.kind, "PUT",
+                    "op kind mismatch between BEGIN and ACK"
+                );
                 assert_eq!(pending.key, k, "key mismatch between BEGIN and ACK");
                 assert_eq!(
                     pending.value.as_deref(),
@@ -193,7 +199,10 @@ impl IpcProtocolTracker {
                     .take()
                     .unwrap_or_else(|| panic!("ACK DEL without preceding BEGIN: '{}'", line));
                 assert_eq!(pending.op_id, op_id, "op_id mismatch between BEGIN and ACK");
-                assert_eq!(pending.kind, "DEL", "op kind mismatch between BEGIN and ACK");
+                assert_eq!(
+                    pending.kind, "DEL",
+                    "op kind mismatch between BEGIN and ACK"
+                );
                 assert_eq!(pending.key, k, "key mismatch between BEGIN and ACK");
                 all_keys.insert(k.clone());
                 oracle.apply_delete(&k);
@@ -433,10 +442,7 @@ fn tier1_lsm_fuzz_worker_ipc_begin_ack_and_recovery_mode() {
         "lsm_fuzz_worker recovery failed: {}",
         String::from_utf8_lossy(&rec_out.stderr)
     );
-    assert_eq!(
-        String::from_utf8_lossy(&rec_out.stdout).trim(),
-        "RECOVERED"
-    );
+    assert_eq!(String::from_utf8_lossy(&rec_out.stdout).trim(), "RECOVERED");
 
     let all_keys: Vec<Vec<u8>> = all_keys_set.iter().cloned().collect();
     let engine = LsmEngine::open_with_flush_threshold(scratch.clone(), true, 512)
@@ -454,7 +460,9 @@ fn tier1_simfs_crash_restart_durability() {
     let scratch = ScratchDir::create_with_fs("tier1_simfs_db", fs_arc).expect("create SimFs");
 
     let mut oracle = ReferenceOracle::new();
-    let keys: Vec<Vec<u8>> = (0..12).map(|i| format!("k_{:02}", i).into_bytes()).collect();
+    let keys: Vec<Vec<u8>> = (0..12)
+        .map(|i| format!("k_{:02}", i).into_bytes())
+        .collect();
 
     {
         let mut engine =
@@ -466,12 +474,17 @@ fn tier1_simfs_crash_restart_durability() {
         }
         engine.delete(keys[3].clone()).expect("delete");
         oracle.apply_delete(&keys[3]);
-        engine.put(keys[5].clone(), b"overwritten_v2".to_vec()).expect("overwrite");
+        engine
+            .put(keys[5].clone(), b"overwritten_v2".to_vec())
+            .expect("overwrite");
         oracle.apply_put(keys[5].clone(), b"overwritten_v2".to_vec());
     }
 
     let stats = sim.stats();
-    assert!(stats.sync_file_committed > 0, "expected committed file syncs");
+    assert!(
+        stats.sync_file_committed > 0,
+        "expected committed file syncs"
+    );
     assert!(stats.sync_dir_committed > 0, "expected committed dir syncs");
 
     let _report = sim.crash(0x51A1_0001);
@@ -541,8 +554,7 @@ fn tier1_child_process_guard_kill_and_wait() {
     }
 
     let all_keys: Vec<Vec<u8>> = all_keys_set.into_iter().collect();
-    let engine =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, 512).expect("recover");
+    let engine = LsmEngine::open_with_flush_threshold(scratch.clone(), true, 512).expect("recover");
     verify_invariants(&engine, &oracle, in_flight.as_ref(), &all_keys).expect("verify_invariants");
     drop(engine);
 
@@ -568,7 +580,9 @@ fn tier1_scratch_dir_sentinel_enforcement() {
     assert!(resolved.starts_with(reopened.root()));
 
     {
-        let mut f = reopened.create_child_file("nested/test.tmp").expect("create_child_file");
+        let mut f = reopened
+            .create_child_file("nested/test.tmp")
+            .expect("create_child_file");
         f.write_all(b"scratch-ok").expect("write");
         f.sync_all().expect("sync_all");
     }
@@ -645,21 +659,21 @@ fn tier2_max_key_and_large_value_boundary_across_crash() {
         // Oversized key & value must be rejected without advancing seq or mutating state
         let over_key = vec![b'X'; MAX_KEY_SIZE + 1];
         assert!(matches!(
-            engine.put(over_key.clone(), b"v".to_vec()),
-            Err(StorageError::KeyTooLarge { size, limit })
-                if size == MAX_KEY_SIZE + 1 && limit == MAX_KEY_SIZE
+                    engine.put(over_key.clone(), b"v".to_vec()),
+                    Err(StorageError::KeyTooLarge { size, limit })
+                        if size == MAX_KEY_SIZE + 1 && limit == MAX_KEY_SIZE
         ));
         assert!(matches!(
-            engine.delete(over_key),
-            Err(StorageError::KeyTooLarge { size, limit })
-                if size == MAX_KEY_SIZE + 1 && limit == MAX_KEY_SIZE
+                    engine.delete(over_key),
+                    Err(StorageError::KeyTooLarge { size, limit })
+                        if size == MAX_KEY_SIZE + 1 && limit == MAX_KEY_SIZE
         ));
 
         let over_val = vec![b'Y'; MAX_VALUE_SIZE + 1];
         assert!(matches!(
-            engine.put(b"valid_key".to_vec(), over_val),
-            Err(StorageError::ValueTooLarge { size, limit })
-                if size == MAX_VALUE_SIZE + 1 && limit == MAX_VALUE_SIZE
+                    engine.put(b"valid_key".to_vec(), over_val),
+                    Err(StorageError::ValueTooLarge { size, limit })
+                        if size == MAX_VALUE_SIZE + 1 && limit == MAX_VALUE_SIZE
         ));
         assert_eq!(
             engine.memtable().next_seq(),
@@ -674,13 +688,12 @@ fn tier2_max_key_and_large_value_boundary_across_crash() {
     let all_keys = vec![empty_key, max_key, b"valid_key".to_vec()];
     verify_invariants(&recovered, &oracle, None, &all_keys).expect("boundary invariants");
     assert_eq!(
-        recovered.get(&vec![b'K'; MAX_KEY_SIZE]).expect("get max_key"),
+        recovered
+            .get(&vec![b'K'; MAX_KEY_SIZE])
+            .expect("get max_key"),
         Some(max_val)
     );
-    assert_eq!(
-        recovered.get(b"valid_key").expect("get rejected key"),
-        None
-    );
+    assert_eq!(recovered.get(b"valid_key").expect("get rejected key"), None);
 }
 
 #[test]
@@ -689,7 +702,9 @@ fn tier2_zero_pending_bytes_crash() {
     let scratch =
         ScratchDir::create_with_fs("tier2_zero_pending", Arc::new(sim.clone())).expect("create");
     let mut oracle = ReferenceOracle::new();
-    let keys: Vec<Vec<u8>> = (0..6).map(|i| format!("zp_{:02}", i).into_bytes()).collect();
+    let keys: Vec<Vec<u8>> = (0..6)
+        .map(|i| format!("zp_{:02}", i).into_bytes())
+        .collect();
 
     {
         let mut engine =
@@ -765,7 +780,11 @@ fn tier2_crash_during_recovery_idempotency() {
         let child = spawn_with_retry(&mut cmd).expect("spawn recovery failpoint");
         let mut guard = ChildProcessGuard::new(child, "recovery_abort");
         let status = guard.wait().expect("wait");
-        assert!(!status.success(), "recovery_mid_replay hit={} must abort", hit);
+        assert!(
+            !status.success(),
+            "recovery_mid_replay hit={} must abort",
+            hit
+        );
     }
 
     verify_recovery_idempotency(&scratch, true, 1024, &all_keys)
@@ -1002,8 +1021,8 @@ fn tier3_simfs_crash_flush_compaction_scan_overwrite_delete() {
             }
             engine.flush().expect("flush L0");
         }
-        let _ = engine
-            .compact_level_with_failpoint(0, Some("crash_after_output_sst_before_manifest"));
+        let _ =
+            engine.compact_level_with_failpoint(0, Some("crash_after_output_sst_before_manifest"));
     }
     sim.crash(0x3003);
 
@@ -1131,8 +1150,9 @@ fn run_sync_omission_scenario(
     let mut oracle = ReferenceOracle::new();
 
     {
-        let mut engine = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .map_err(|e| format!("open failed: {}", e))?;
+        let mut engine =
+            LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+                .map_err(|e| format!("open failed: {}", e))?;
         sim.set_omit_sync(omit);
 
         for i in 0..20u32 {
@@ -1255,18 +1275,22 @@ fn tier4_ledger_session_workload_across_simfs_power_loss() {
         for step in 0..8u32 {
             let id = (restart as u32 * 3 + step) % 10;
             let bal_key = format!("acct:{:04}:bal", id).into_bytes();
-            let bal_val = format!("balance={};rev={}_{}", 1000 + step * 50, restart, step)
-                .into_bytes();
-            engine.put(bal_key.clone(), bal_val.clone()).expect("put bal");
+            let bal_val =
+                format!("balance={};rev={}_{}", 1000 + step * 50, restart, step).into_bytes();
+            engine
+                .put(bal_key.clone(), bal_val.clone())
+                .expect("put bal");
             oracle.apply_put(bal_key, bal_val);
 
             let sess_key = format!("sess:{:04}:tok", id).into_bytes();
-            if (restart + u64::from(step)).is_multiple_of(3) {
+            if (restart + u64::from(step)) % (3) == 0 {
                 engine.delete(sess_key.clone()).expect("revoke session");
                 oracle.apply_delete(&sess_key);
             } else {
                 let tok_val = format!("tok_r{}_s{}_{:024}", restart, step, id).into_bytes();
-                engine.put(sess_key.clone(), tok_val.clone()).expect("put tok");
+                engine
+                    .put(sess_key.clone(), tok_val.clone())
+                    .expect("put tok");
                 oracle.apply_put(sess_key, tok_val);
             }
         }
@@ -1288,10 +1312,10 @@ fn tier4_ledger_session_workload_across_simfs_power_loss() {
             engine.scan(sess_range).expect("sess scan").collect();
         assert_eq!(actual_sess, oracle.scan_range(sess_range));
 
-        if restart.is_multiple_of(3) {
+        if restart % (3) == 0 {
             engine.flush().expect("periodic flush");
         }
-        if restart.is_multiple_of(4) {
+        if restart % (4) == 0 {
             let _ = engine.compact_all().expect("periodic compact_all");
         }
 
@@ -1565,9 +1589,8 @@ fn tier4_multi_restart_session_across_real_process_kills() {
     assert!(!rec_guard.wait().expect("wait").success());
 
     let all_keys: Vec<Vec<u8>> = all_keys_set.into_iter().collect();
-    let final_engine =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("final reopen");
+    let final_engine = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("final reopen");
     verify_invariants(&final_engine, &oracle, None, &all_keys).expect("final 6-invariant check");
     drop(final_engine);
 

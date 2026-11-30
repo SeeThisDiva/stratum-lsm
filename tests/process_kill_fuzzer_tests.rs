@@ -2,7 +2,7 @@
 //!
 //! Exercises `lsm_fuzz_worker` inside verified `ScratchDir` sandboxes managed strictly
 //! via `ChildProcessGuard` (`kill_and_wait` and `wait`), covering:
-//! - All 9 deterministic failpoints (`AGENT_GUIDE.md` §8.1)
+//! - All 9 deterministic failpoints
 //! - Multi-cycle random `ChildProcessGuard::kill_and_wait()` crash-recovery chains
 //! - Recovery idempotency across `recovery_mid_replay` child aborts and double reopens
 
@@ -241,9 +241,8 @@ fn test_process_kill_all_9_deterministic_failpoints() {
             .unwrap_or_else(|e| panic!("Invariant failed for failpoint '{}': {}", fp_name, e));
         drop(recovered);
 
-        verify_recovery_idempotency(&scratch, true, flush_threshold, &all_keys).unwrap_or_else(
-            |e| panic!("Idempotency failed for failpoint '{}': {}", fp_name, e),
-        );
+        verify_recovery_idempotency(&scratch, true, flush_threshold, &all_keys)
+            .unwrap_or_else(|e| panic!("Idempotency failed for failpoint '{}': {}", fp_name, e));
 
         scratch.destroy_and_cleanup().expect("cleanup scratch");
     }
@@ -436,9 +435,8 @@ fn test_process_kill_recovery_mid_replay_idempotency() {
     assert!(status.success());
 
     // Double reopen verifies idempotency and exact oracle state
-    let recovered =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("open recovered");
+    let recovered = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("open recovered");
     verify_invariants(&recovered, &oracle, None, &all_keys).expect("invariants pass");
     drop(recovered);
 

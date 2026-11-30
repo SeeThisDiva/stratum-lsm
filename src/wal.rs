@@ -1,7 +1,7 @@
 //! Write-Ahead Log (WAL) writer, reader, rotation, and crash recovery.
 //!
 //! Enforces the durability contract specified in `docs/DURABILITY.md` §2–§5
-//! and `AGENT_GUIDE.md` §6:
+//! and the durability specification:
 //! - Little-endian binary framing with fixed 25-byte header.
 //! - Per-record Castagnoli CRC32C checksums covering all bytes following `crc32c`.
 //! - Fsync-before-ack discipline in Sync mode (`file.sync_all()`).
@@ -89,7 +89,8 @@ impl WalRecord {
 
     /// Encodes this WAL record into its framed byte representation with Castagnoli CRC32C.
     pub fn encode(&self) -> Vec<u8> {
-        let mut buf = Vec::with_capacity(WAL_RECORD_HEADER_SIZE + self.key.len() + self.value.len());
+        let mut buf =
+            Vec::with_capacity(WAL_RECORD_HEADER_SIZE + self.key.len() + self.value.len());
         encode_wal_record_into(&mut buf, self.seq, self.kind, &self.key, &self.value);
         buf
     }
@@ -241,12 +242,7 @@ impl WalWriter {
         segment_num: u64,
         sync_mode: bool,
     ) -> Result<Self, StorageError> {
-        Self::open_segment_with_policy(
-            path,
-            scratch,
-            segment_num,
-            WalSyncPolicy::from(sync_mode),
-        )
+        Self::open_segment_with_policy(path, scratch, segment_num, WalSyncPolicy::from(sync_mode))
     }
 
     /// Opens or creates a WAL segment with an explicit segment number and [`WalSyncPolicy`].
@@ -297,7 +293,10 @@ impl WalWriter {
         let total_size = WAL_RECORD_HEADER_SIZE + key.len() + val.len();
         let quota = self.scratch.quota();
         if self.estimated_scratch_bytes >= quota
-            || self.estimated_scratch_bytes.saturating_add(total_size as u64) > quota
+            || self
+                .estimated_scratch_bytes
+                .saturating_add(total_size as u64)
+                > quota
         {
             let exact = self.scratch.calculate_total_size()?;
             self.estimated_scratch_bytes = exact;
@@ -460,10 +459,9 @@ impl WalReader {
     /// Opens a WAL file with read and write permissions for sequential verification and tail truncation.
     pub fn open<P: AsRef<Path>>(path: P, scratch: &ScratchDir) -> Result<Self, StorageError> {
         let resolved = scratch.resolve_child_file_path(path)?;
-        let file = scratch.fs().open_file(
-            &resolved,
-            OpenOptionsSpec::new().read(true).write(true),
-        )?;
+        let file = scratch
+            .fs()
+            .open_file(&resolved, OpenOptionsSpec::new().read(true).write(true))?;
 
         let file_len = file.file_len()?;
 

@@ -32,7 +32,10 @@ fn regression_bug01_auto_compaction_stops_on_error_without_deadlock() {
     );
     for i in 0..4u32 {
         engine
-            .put(format!("k_{}", i).into_bytes(), format!("v_{}", i).into_bytes())
+            .put(
+                format!("k_{}", i).into_bytes(),
+                format!("v_{}", i).into_bytes(),
+            )
             .unwrap();
         engine.flush().unwrap();
     }
@@ -45,7 +48,10 @@ fn regression_bug01_auto_compaction_stops_on_error_without_deadlock() {
         let mut f = sim
             .open_file(
                 &sst1,
-                OpenOptionsSpec::new().write(true).create(true).truncate(true),
+                OpenOptionsSpec::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(true),
             )
             .unwrap();
         f.write_all(&bytes).unwrap();
@@ -99,13 +105,12 @@ fn regression_bug02_wal_strictly_enforces_scratch_quota_on_hot_key_overwrites() 
             Err(other) => panic!("Unexpected error: {:?}", other),
         }
     }
-    assert!(saw_quota, "Expected QuotaExceeded during hot-key WAL appends");
-    let used = scratch.calculate_total_size().unwrap();
     assert!(
-        used <= 2_048,
-        "Scratch usage {} exceeded quota 2048",
-        used
+        saw_quota,
+        "Expected QuotaExceeded during hot-key WAL appends"
     );
+    let used = scratch.calculate_total_size().unwrap();
+    assert!(used <= 2_048, "Scratch usage {} exceeded quota 2048", used);
 }
 
 #[test]
@@ -115,8 +120,8 @@ fn regression_bug03_failed_put_never_leaks_unacked_write_into_memtable_or_wal() 
         .expect("scratch")
         .with_quota(600);
 
-    let mut engine = LsmEngine::open_with_flush_threshold(scratch.clone(), true, 260)
-        .expect("open engine");
+    let mut engine =
+        LsmEngine::open_with_flush_threshold(scratch.clone(), true, 260).expect("open engine");
     let mut acked = Vec::new();
     let mut failed_key: Option<Vec<u8>> = None;
 
@@ -308,7 +313,10 @@ fn regression_bug05_seq_u64_max_rejected_cleanly_in_debug_and_release() {
 #[test]
 fn regression_bug06_child_process_guard_try_wait_detects_early_exit() {
     let child = if cfg!(windows) {
-        Command::new("cmd").args(["/c", "exit", "1"]).spawn().unwrap()
+        Command::new("cmd")
+            .args(["/c", "exit", "1"])
+            .spawn()
+            .unwrap()
     } else {
         Command::new("sh").args(["-c", "exit 1"]).spawn().unwrap()
     };
@@ -361,7 +369,10 @@ fn regression_glitch02_simfs_inplace_overwrite_preserves_durable_tail() {
         let p = dir.join("data.bin");
         {
             let mut f = sim
-                .open_file(&p, OpenOptionsSpec::new().read(true).write(true).create(true))
+                .open_file(
+                    &p,
+                    OpenOptionsSpec::new().read(true).write(true).create(true),
+                )
                 .unwrap();
             f.write_all(b"0123456789_DURABLE!!").unwrap();
             f.sync_all().unwrap();
@@ -372,7 +383,12 @@ fn regression_glitch02_simfs_inplace_overwrite_preserves_durable_tail() {
         }
         sim.crash(seed);
         let after = sim.read(&p).unwrap();
-        assert_eq!(after.len(), 20, "Durable file length shrunk on seed {}", seed);
+        assert_eq!(
+            after.len(),
+            20,
+            "Durable file length shrunk on seed {}",
+            seed
+        );
         assert_eq!(
             &after[8..],
             b"89_DURABLE!!",

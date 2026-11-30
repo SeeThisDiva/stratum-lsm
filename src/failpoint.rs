@@ -5,7 +5,7 @@
 //! an atomic 1-based hit counter is incremented and `std::process::abort()` is invoked
 //! once `hit >= STRATUM_FAILPOINT_HIT` (defaulting to `1`).
 //!
-//! Supports all 9 critical crash points specified in `AGENT_GUIDE.md` §8.1:
+//! Supports all 9 critical crash points specified in the durability specification:
 //! 1. `wal_after_header_before_body`
 //! 2. `wal_after_body_before_fsync`
 //! 3. `wal_after_fsync_before_return`
@@ -27,7 +27,7 @@ pub const ENV_FAILPOINT_NAME: &str = "STRATUM_FAILPOINT";
 /// Environment variable selecting the 1-based hit count at which the failpoint aborts.
 pub const ENV_FAILPOINT_HIT: &str = "STRATUM_FAILPOINT_HIT";
 
-/// Canonical list of all 9 `AGENT_GUIDE.md` §8.1 failpoint names.
+/// Canonical list of all 9 the durability specification failpoint names.
 pub const ALL_FAILPOINTS: [&str; 9] = [
     "wal_after_header_before_body",
     "wal_after_body_before_fsync",

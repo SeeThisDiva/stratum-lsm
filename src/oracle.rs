@@ -1,5 +1,5 @@
 //! Deterministic PRNG, independent `BTreeMap` reference oracle, and
-//! 6-invariant crash-durability verification (`AGENT_GUIDE.md` §8.3).
+//! 6-invariant crash-durability verification .
 
 #![forbid(unsafe_code)]
 
@@ -165,7 +165,7 @@ impl ReferenceOracle {
     }
 }
 
-/// Verifies all 6 crash-durability invariants from `AGENT_GUIDE.md` §8.3 against
+/// Verifies all 6 crash-durability invariants from the durability specification against
 /// a recovered `LsmEngine` and independent `ReferenceOracle`:
 ///
 /// 1. Every acknowledged write is present with its exact acknowledged value.
@@ -197,7 +197,7 @@ pub fn verify_invariants(
                 k,
                 Some(expected_val),
                 actual
-            ));
+));
         }
     }
 
@@ -215,7 +215,7 @@ pub fn verify_invariants(
             return Err(format!(
                 "Invariant 2/4 violation (resurrected/missing key) for key {:?}: expected {:?}, got {:?}",
                 k, expected, actual
-            ));
+));
         }
     }
 
@@ -234,7 +234,7 @@ pub fn verify_invariants(
             return Err(format!(
                 "Invariant 3 violation (partial/corrupted in-flight op) for key {:?}: old={:?}, op={:?}, actual={:?}",
                 k, old_state, op, actual
-            ));
+));
         }
     }
 
@@ -284,7 +284,7 @@ pub fn verify_invariants(
                 return Err(format!(
                     "Invariant 4 violation (corrupted in-flight key in scan) for key {:?}: scan={:?}",
                     k, v
-                ));
+));
             }
         } else if oracle.get(k) != Some(v.as_slice()) {
             return Err(format!(
@@ -292,7 +292,7 @@ pub fn verify_invariants(
                 k,
                 oracle.get(k),
                 v
-            ));
+));
         }
 
         scan_map.insert(k.clone(), v.clone());
@@ -319,8 +319,7 @@ pub fn verify_invariants(
             .scan((Bound::Included(start_k), Bound::Excluded(end_k)))
             .map_err(|e| format!("bounded engine.scan failed: {}", e))?
             .collect();
-        let expected_bounded: Vec<(Vec<u8>, Vec<u8>)> =
-            scan_items[..scan_items.len() - 1].to_vec();
+        let expected_bounded: Vec<(Vec<u8>, Vec<u8>)> = scan_items[..scan_items.len() - 1].to_vec();
         if bounded != expected_bounded {
             return Err(format!(
                 "Invariant 5 violation (bounded scan mismatch): expected {} items, got {}",
@@ -347,12 +346,11 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 /// Decodes a hexadecimal ASCII string into raw bytes.
 pub fn hex_decode(hex: &str) -> Result<Vec<u8>, String> {
     let bytes = hex.as_bytes();
-    if !bytes.len().is_multiple_of(2) {
+    if bytes.len() % 2 != 0 {
         return Err(format!("Odd-length hex string: {}", hex.len()));
     }
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    let (chunks, _) = bytes.as_chunks::<2>();
-    for pair in chunks {
+    for pair in bytes.chunks_exact(2) {
         let hi = hex_nibble(pair[0])?;
         let lo = hex_nibble(pair[1])?;
         out.push((hi << 4) | lo);
@@ -402,7 +400,7 @@ pub fn verify_recovery_idempotency(
             "Invariant 6 violation (recovery not idempotent): second open truncated {} WAL bytes and removed {} orphans",
             summary.wal_recovery.truncated_bytes,
             summary.orphan_cleanup.total_removed()
-        ));
+));
     }
     let second_scan: Vec<(Vec<u8>, Vec<u8>)> = second
         .scan(..)
@@ -474,7 +472,7 @@ pub fn verify_simfs_recovery_idempotency(
             return Err(format!(
                 "Invariant 6 violation: SimFs point get changed after crash-during-recovery for key {:?}",
                 k
-            ));
+));
         }
     }
 

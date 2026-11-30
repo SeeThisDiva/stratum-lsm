@@ -3,7 +3,7 @@
 # scripts/run_wsl2_tests.sh
 # Verification runner for stratum-lsm under Linux WSL2 ext4 environment.
 #
-# Contract Mandate (AGENT_GUIDE.md §5 & ORIGINAL_REQUEST.md R3):
+# Contract Mandate (the durability specification & ORIGINAL_REQUEST.md R3):
 # - Target OS: Linux (develop in WSL2 on ext4 filesystem, NEVER under /mnt/c).
 # - Fsync semantics, atomic file rename, and directory fsync require native ext4.
 # ==============================================================================
@@ -18,7 +18,7 @@ CURRENT_DIR="$(pwd)"
 
 # 1. Prohibit DrvFS / Windows mount points (/mnt/c, /mnt/d, etc.)
 if [[ "${CURRENT_DIR}" =~ ^/mnt/ ]]; then
-    echo "ERROR: AGENT_GUIDE.md §5 strictly forbids running under /mnt/." >&2
+    echo "ERROR: the durability specification strictly forbids running under /mnt/." >&2
     echo "       DrvFS does not support ext4 fsync barriers or POSIX directory fsync." >&2
     echo "       Please copy the repository into native Linux ext4 (e.g. ~/stratum-lsm) and rerun." >&2
     exit 1

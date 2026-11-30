@@ -124,7 +124,7 @@ fn test_empirical_fpr_default_bits_per_key() {
         empirical_fpr * 100.0,
         fp_count,
         num_unseen,
-    );
+);
 
     // Assert empirical FPR is between 0.4% and 1.3%
     assert!(
@@ -174,12 +174,7 @@ fn test_empirical_fpr_scaling_with_bits_per_key() {
     }
 
     // Strict monotonic ordering: 6 bits/key > 10 bits/key > 16 bits/key
-    assert!(
-        fp_6 > fp_10,
-        "Expected fp_6 ({}) > fp_10 ({})",
-        fp_6,
-        fp_10
-    );
+    assert!(fp_6 > fp_10, "Expected fp_6 ({}) > fp_10 ({})", fp_6, fp_10);
     assert!(
         fp_10 > fp_16,
         "Expected fp_10 ({}) > fp_16 ({})",
@@ -256,7 +251,13 @@ fn test_binary_serialization_round_trip() {
     let reserved = u16::from_le_bytes([encoded[6], encoded[7]]);
     assert_eq!(reserved, 0);
     let num_bits = u64::from_le_bytes([
-        encoded[8], encoded[9], encoded[10], encoded[11], encoded[12], encoded[13], encoded[14],
+        encoded[8],
+        encoded[9],
+        encoded[10],
+        encoded[11],
+        encoded[12],
+        encoded[13],
+        encoded[14],
         encoded[15],
     ]);
     assert_eq!(num_bits, original.bit_len() as u64);

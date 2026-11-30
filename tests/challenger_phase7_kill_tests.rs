@@ -66,7 +66,10 @@ fn find_binary(compile_time_env: Option<&str>, bin_name: &str) -> PathBuf {
 }
 
 fn worker_bin() -> PathBuf {
-    find_binary(option_env!("CARGO_BIN_EXE_lsm_fuzz_worker"), "lsm_fuzz_worker")
+    find_binary(
+        option_env!("CARGO_BIN_EXE_lsm_fuzz_worker"),
+        "lsm_fuzz_worker",
+    )
 }
 
 fn kill_fuzzer_bin() -> PathBuf {
@@ -144,8 +147,7 @@ fn process_ipc_line(
             }
             let k = hex_decode(parts[3]);
             let v = hex_decode(parts[4]);
-            counters.last_ack_record_bytes =
-                (WAL_RECORD_HEADER_SIZE + k.len() + v.len()) as u64;
+            counters.last_ack_record_bytes = (WAL_RECORD_HEADER_SIZE + k.len() + v.len()) as u64;
             all_keys.insert(k.clone());
             oracle.apply_put(k, v);
             *in_flight = None;
@@ -217,7 +219,9 @@ fn run_multi_hit_failpoints(hit: u64) {
                 }
                 let ov_k = b"wal_r_01".to_vec();
                 let ov_v = b"wal_overwritten_v2".to_vec();
-                engine.put(ov_k.clone(), ov_v.clone()).expect("wal overwrite");
+                engine
+                    .put(ov_k.clone(), ov_v.clone())
+                    .expect("wal overwrite");
                 oracle.apply_put(ov_k, ov_v);
 
                 let del_k = b"seed_02".to_vec();
@@ -303,27 +307,21 @@ fn run_multi_hit_failpoints(hit: u64) {
         let recovered =
             LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
                 .unwrap_or_else(|e| {
-                    panic!(
-                        "Recovery failed after '{}' (hit={}): {}",
-                        fp_name, hit, e
-                    )
+                    panic!("Recovery failed after '{}' (hit={}): {}", fp_name, hit, e)
                 });
-        verify_invariants(&recovered, &oracle, in_flight.as_ref(), &all_keys)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "Invariant failed after '{}' (hit={}): {}",
-                    fp_name, hit, e
-                )
-            });
+        verify_invariants(&recovered, &oracle, in_flight.as_ref(), &all_keys).unwrap_or_else(|e| {
+            panic!("Invariant failed after '{}' (hit={}): {}", fp_name, hit, e)
+        });
         drop(recovered);
 
-        verify_recovery_idempotency(&scratch, true, flush_threshold, &all_keys)
-            .unwrap_or_else(|e| {
+        verify_recovery_idempotency(&scratch, true, flush_threshold, &all_keys).unwrap_or_else(
+            |e| {
                 panic!(
                     "Idempotency failed after '{}' (hit={}): {}",
                     fp_name, hit, e
                 )
-            });
+            },
+        );
 
         scratch.destroy_and_cleanup().expect("cleanup scratch");
     }
@@ -463,7 +461,9 @@ fn challenger_wal_after_header_before_body_physical_tail_truncation() {
         assert!(!status.success());
     }
     assert_eq!(
-        std::fs::metadata(&active_wal_path).expect("still damaged").len(),
+        std::fs::metadata(&active_wal_path)
+            .expect("still damaged")
+            .len(),
         damaged_len
     );
 
@@ -601,15 +601,23 @@ fn challenger_wal_after_header_before_body_physical_tail_truncation() {
             summary.wal_recovery.truncated_bytes,
             WAL_RECORD_HEADER_SIZE as u64
         );
-        assert_eq!(summary.wal_recovery.valid_file_size, expected_valid_after_hit2);
+        assert_eq!(
+            summary.wal_recovery.valid_file_size,
+            expected_valid_after_hit2
+        );
         assert_eq!(
             std::fs::metadata(&active_wal_path)
                 .expect("wal metadata final")
                 .len(),
             expected_valid_after_hit2
         );
-        verify_invariants(&recovered, &oracle, in_flight_hit2.as_ref(), &all_keys_final)
-            .expect("final invariants");
+        verify_invariants(
+            &recovered,
+            &oracle,
+            in_flight_hit2.as_ref(),
+            &all_keys_final,
+        )
+        .expect("final invariants");
     }
 
     verify_recovery_idempotency(&scratch, true, flush_threshold, &all_keys_final)
@@ -670,7 +678,10 @@ fn challenger_child_process_guard_edge_cases() {
 
         let status = guard.kill_and_wait().expect("kill_and_wait active");
         assert!(!status.success(), "killed worker must exit non-success");
-        assert!(guard.id().is_none(), "PID must be cleared after kill_and_wait");
+        assert!(
+            guard.id().is_none(),
+            "PID must be cleared after kill_and_wait"
+        );
 
         // Double kill_and_wait, post-kill wait(), and kill() must never panic
         assert!(guard.kill_and_wait().is_err());
@@ -880,10 +891,7 @@ fn challenger_partial_unterminated_stdout_never_miscounted_as_ack() {
     }
 
     // CR without LF ('\r' only) + terminated BEGIN followed by unterminated ACK at EOF
-    let stream = concat!(
-        "BEGIN 1 PUT 6b31 7631\n",
-        "ACK 1 PUT 6b31 7631\r",
-    );
+    let stream = concat!("BEGIN 1 PUT 6b31 7631\n", "ACK 1 PUT 6b31 7631\r",);
     let mut oracle = ReferenceOracle::new();
     let mut in_flight = None;
     let mut all_keys = BTreeSet::new();
@@ -949,7 +957,9 @@ fn challenger_high_churn_phase7_kill_fuzzer_smoke() {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let out = cmd.output().expect("run phase7_kill_fuzzer high-churn smoke");
+    let out = cmd
+        .output()
+        .expect("run phase7_kill_fuzzer high-churn smoke");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
 

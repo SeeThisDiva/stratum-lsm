@@ -60,7 +60,11 @@ impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::KeyTooLarge { size, limit } => {
-                write!(f, "Key size {} bytes exceeds limit of {} bytes", size, limit)
+                write!(
+                    f,
+                    "Key size {} bytes exceeds limit of {} bytes",
+                    size, limit
+                )
             }
             Self::ValueTooLarge { size, limit } => {
                 write!(

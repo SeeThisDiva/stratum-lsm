@@ -157,7 +157,10 @@ fn test_compaction_drops_overwritten_keys_and_reduces_size() {
     }
 
     assert_eq!(engine.manifest().levels[0].len(), 4);
-    let pre_l0_bytes: u64 = engine.manifest().levels[0].iter().map(|m| m.file_size).sum();
+    let pre_l0_bytes: u64 = engine.manifest().levels[0]
+        .iter()
+        .map(|m| m.file_size)
+        .sum();
 
     // Compact L0 -> L1
     let summary = engine
@@ -174,7 +177,10 @@ fn test_compaction_drops_overwritten_keys_and_reduces_size() {
         summary.keys_dropped
     );
 
-    let post_l1_bytes: u64 = engine.manifest().levels[1].iter().map(|m| m.file_size).sum();
+    let post_l1_bytes: u64 = engine.manifest().levels[1]
+        .iter()
+        .map(|m| m.file_size)
+        .sum();
 
     // Verify substantial disk space reclamation
     assert!(
@@ -281,10 +287,14 @@ fn test_tombstone_purged_at_bottommost_level() {
     let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
     // 1. Put and then delete a key in L0
-    engine.put_slice(b"deleted_key", b"temporary_value").unwrap();
+    engine
+        .put_slice(b"deleted_key", b"temporary_value")
+        .unwrap();
     engine.delete_slice(b"deleted_key").unwrap();
     // Add an untouched key so the output SSTable is non-empty
-    engine.put_slice(b"surviving_key", b"surviving_val").unwrap();
+    engine
+        .put_slice(b"surviving_key", b"surviving_val")
+        .unwrap();
     engine.flush().unwrap();
 
     // No SSTables exist in L1..L6. Compact L0 -> L1
@@ -300,8 +310,7 @@ fn test_tombstone_purged_at_bottommost_level() {
         );
 
         let l2_table_id = engine.manifest().levels[2][0].table_id;
-        let mut reader =
-            SstableReader::open(sst_file_name(l2_table_id), engine.scratch()).unwrap();
+        let mut reader = SstableReader::open(sst_file_name(l2_table_id), engine.scratch()).unwrap();
         let entry = reader.get_entry(b"deleted_key").unwrap();
         assert!(
             entry.is_none(),
@@ -310,8 +319,7 @@ fn test_tombstone_purged_at_bottommost_level() {
     } else {
         assert!(s0.tombstones_dropped >= 1);
         let l1_table_id = engine.manifest().levels[1][0].table_id;
-        let mut reader =
-            SstableReader::open(sst_file_name(l1_table_id), engine.scratch()).unwrap();
+        let mut reader = SstableReader::open(sst_file_name(l1_table_id), engine.scratch()).unwrap();
         let entry = reader.get_entry(b"deleted_key").unwrap();
         assert!(
             entry.is_none(),
@@ -369,8 +377,14 @@ fn test_size_multiplier_10_and_cascading_compaction() {
     );
 
     // Verify cascading reached L2 or higher if L1 exceeded 4096 bytes
-    let total_l1_bytes: u64 = engine.manifest().levels[1].iter().map(|m| m.file_size).sum();
-    let total_l2_bytes: u64 = engine.manifest().levels[2].iter().map(|m| m.file_size).sum();
+    let total_l1_bytes: u64 = engine.manifest().levels[1]
+        .iter()
+        .map(|m| m.file_size)
+        .sum();
+    let total_l2_bytes: u64 = engine.manifest().levels[2]
+        .iter()
+        .map(|m| m.file_size)
+        .sum();
 
     // Either L1 is within 4096 bytes or L2 has received compacted tables
     assert!(
@@ -529,11 +543,7 @@ fn test_point_get_and_range_scan_consistency_during_and_after_compaction() {
         .scan((Bound::Unbounded, Bound::Unbounded))
         .unwrap()
         .collect();
-    assert_eq!(
-        engine_scan.len(),
-        live_oracle.len(),
-        "Scan length mismatch"
-    );
+    assert_eq!(engine_scan.len(), live_oracle.len(), "Scan length mismatch");
 
     for (actual, (expected_k, expected_v)) in engine_scan.iter().zip(live_oracle.iter()) {
         assert_eq!(&actual.0, *expected_k);

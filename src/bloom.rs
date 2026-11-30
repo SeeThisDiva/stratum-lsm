@@ -28,10 +28,13 @@ fn hash64_with_seed(key: &[u8], seed: u64) -> u64 {
     let len = key.len() as u64;
     let mut h: u64 = seed ^ len.wrapping_mul(M);
 
-    let (chunks, remainder) = key.as_chunks::<8>();
+    let chunks = key.chunks_exact(8);
+    let remainder = chunks.remainder();
 
     for chunk in chunks {
-        let mut k = u64::from_le_bytes(*chunk);
+        let mut k = u64::from_le_bytes([
+            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
+        ]);
         k = k.wrapping_mul(M);
         k ^= k >> R;
         k = k.wrapping_mul(M);
@@ -114,7 +117,7 @@ impl BloomFilter {
         let n = expected_keys.max(1) as f64;
         let ln2 = std::f64::consts::LN_2;
         let ln2_sq = ln2 * ln2;
-        let raw_m = (- (n * p.ln()) / ln2_sq).ceil();
+        let raw_m = (-(n * p.ln()) / ln2_sq).ceil();
         let raw_bits = (raw_m as u64).max(64);
         let num_bits = raw_bits.div_ceil(64) * 64;
         let m = num_bits as f64;
@@ -253,7 +256,7 @@ impl BloomFilter {
             bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
         ]);
 
-        if num_bits < 64 || !num_bits.is_multiple_of(64) {
+        if num_bits < 64 || num_bits % 64 != 0 {
             return Err(StorageError::SstableCorrupted {
                 offset: 0,
                 reason: format!(
