@@ -55,8 +55,7 @@ fn test_crash_point_1_mid_output_sst_tmp_torn_write() {
     assert_eq!(engine.manifest().levels[0].len(), 4);
 
     // 2. Either trigger failpoint or simulate torn .sst.tmp write
-    let fp_result =
-        engine.compact_level_with_failpoint(0, Some("crash_mid_output_tmp"));
+    let fp_result = engine.compact_level_with_failpoint(0, Some("crash_mid_output_tmp"));
     let next_table_id = engine.manifest().next_table_id;
 
     // Simulate partial/corrupted tmp file if failpoint didn't leave one on disk
@@ -264,11 +263,12 @@ fn test_crash_point_4_after_manifest_swap_before_input_sst_deletion() {
         .collect();
 
     // 2. Use failpoint "crash_after_manifest_before_input_delete"
-    let fp_res = engine.compact_level_with_failpoint(
-        0,
-        Some("crash_after_manifest_before_input_delete"),
+    let fp_res =
+        engine.compact_level_with_failpoint(0, Some("crash_after_manifest_before_input_delete"));
+    assert!(
+        fp_res.is_err(),
+        "Failpoint must return error simulating crash"
     );
-    assert!(fp_res.is_err(), "Failpoint must return error simulating crash");
 
     // Input files still exist on disk because deletion was interrupted!
     for &id in &input_ids {
@@ -463,9 +463,8 @@ fn test_deterministic_compaction_crash_fuzzer() {
 
         // Recovery phase: Re-open engine on the crashed scratch directory
         let reopened_scratch = ScratchDir::open(&dir).expect("open crashed scratch");
-        let recovered_engine =
-            LsmEngine::open_with_flush_threshold(reopened_scratch, true, 512)
-                .expect("reopen crashed engine");
+        let recovered_engine = LsmEngine::open_with_flush_threshold(reopened_scratch, true, 512)
+            .expect("reopen crashed engine");
 
         // Verify zero temporary files remaining
         for entry in fs::read_dir(&dir).unwrap() {
@@ -483,7 +482,8 @@ fn test_deterministic_compaction_crash_fuzzer() {
         for (k, expected_val) in &oracle {
             let actual = recovered_engine.get(k).unwrap();
             assert_eq!(
-                &actual, expected_val,
+                &actual,
+                expected_val,
                 "Round {}: Value mismatch for key {:?}",
                 round,
                 String::from_utf8_lossy(k)
@@ -515,8 +515,7 @@ fn test_deterministic_compaction_crash_fuzzer() {
         // Idempotence Check: close and reopen immediately without new writes
         drop(recovered_engine);
         let idemp_scratch = ScratchDir::open(&dir).unwrap();
-        let second_engine =
-            LsmEngine::open_with_flush_threshold(idemp_scratch, true, 512).unwrap();
+        let second_engine = LsmEngine::open_with_flush_threshold(idemp_scratch, true, 512).unwrap();
 
         assert_eq!(
             second_engine

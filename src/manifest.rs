@@ -1,6 +1,6 @@
 //! Atomic Manifest management, SSTable flush coordination, and startup orphan cleanup.
 //!
-//! Enforces the durability rules in `AGENT_GUIDE.md` §6–§7 and `docs/DURABILITY.md` §4:
+//! Enforces the durability rules in the durability specification–§7 and `docs/DURABILITY.md` §4:
 //! - Lists live SSTables per compaction level (`L0..=L6`), `last_seq`, `next_table_id`, and `active_wal_segment`.
 //! - Persisted atomically via the Safe File Replacement Pattern:
 //!   write `MANIFEST.tmp` -> `sync_all()` -> `rename` over `MANIFEST` -> `sync_directory()`.
@@ -253,21 +253,17 @@ impl Manifest {
                     u64::from_le_bytes(data[cursor..cursor + 8].try_into().expect("8 bytes"));
                 let level =
                     u32::from_le_bytes(data[cursor + 8..cursor + 12].try_into().expect("4 bytes"));
-                let file_size = u64::from_le_bytes(
-                    data[cursor + 12..cursor + 20].try_into().expect("8 bytes"),
-                );
-                let entry_count = u64::from_le_bytes(
-                    data[cursor + 20..cursor + 28].try_into().expect("8 bytes"),
-                );
-                let min_seq = u64::from_le_bytes(
-                    data[cursor + 28..cursor + 36].try_into().expect("8 bytes"),
-                );
-                let max_seq = u64::from_le_bytes(
-                    data[cursor + 36..cursor + 44].try_into().expect("8 bytes"),
-                );
-                let min_klen = u32::from_le_bytes(
-                    data[cursor + 44..cursor + 48].try_into().expect("4 bytes"),
-                ) as usize;
+                let file_size =
+                    u64::from_le_bytes(data[cursor + 12..cursor + 20].try_into().expect("8 bytes"));
+                let entry_count =
+                    u64::from_le_bytes(data[cursor + 20..cursor + 28].try_into().expect("8 bytes"));
+                let min_seq =
+                    u64::from_le_bytes(data[cursor + 28..cursor + 36].try_into().expect("8 bytes"));
+                let max_seq =
+                    u64::from_le_bytes(data[cursor + 36..cursor + 44].try_into().expect("8 bytes"));
+                let min_klen =
+                    u32::from_le_bytes(data[cursor + 44..cursor + 48].try_into().expect("4 bytes"))
+                        as usize;
                 cursor += 48;
 
                 if min_klen > MAX_KEY_SIZE || cursor + min_klen + 4 > crc_pos {

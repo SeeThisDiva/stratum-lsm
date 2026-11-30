@@ -66,15 +66,24 @@ fn challenge_failpoint_1_corrupted_and_zero_byte_sst_tmp() {
 
     // Also inject multiple abnormal .tmp files:
     // a. Zero-byte .tmp
-    let zero_tmp = engine.scratch().resolve_and_validate("999901.sst.tmp").unwrap();
+    let zero_tmp = engine
+        .scratch()
+        .resolve_and_validate("999901.sst.tmp")
+        .unwrap();
     fs::write(&zero_tmp, b"").unwrap();
 
     // b. Huge garbage .tmp (128 KB)
-    let huge_tmp = engine.scratch().resolve_and_validate("999902.sst.tmp").unwrap();
+    let huge_tmp = engine
+        .scratch()
+        .resolve_and_validate("999902.sst.tmp")
+        .unwrap();
     fs::write(&huge_tmp, vec![0xEE; 128 * 1024]).unwrap();
 
     // c. Arbitrary non-sst tmp file
-    let other_tmp = engine.scratch().resolve_and_validate("compaction_scratch.tmp").unwrap();
+    let other_tmp = engine
+        .scratch()
+        .resolve_and_validate("compaction_scratch.tmp")
+        .unwrap();
     fs::write(&other_tmp, b"scratch_data").unwrap();
 
     drop(engine);
@@ -124,17 +133,24 @@ fn challenge_failpoint_2_multiple_uncommitted_ssts_and_garbage_sst() {
     let next_id = engine.manifest().next_table_id;
 
     // Trigger failpoint 2
-    let res = engine.compact_level_with_failpoint(0, Some("crash_after_output_sst_before_manifest"));
+    let res =
+        engine.compact_level_with_failpoint(0, Some("crash_after_output_sst_before_manifest"));
     assert!(res.is_err());
 
     // Inject unreferenced SSTable files:
     // a. One validly formatted table name
-    let uncomm_1 = engine.scratch().resolve_and_validate(sst_file_name(next_id)).unwrap();
+    let uncomm_1 = engine
+        .scratch()
+        .resolve_and_validate(sst_file_name(next_id))
+        .unwrap();
     if !uncomm_1.exists() {
         fs::write(&uncomm_1, b"valid_looking_bytes").unwrap();
     }
     // b. Another unreferenced SST with garbage bytes
-    let uncomm_2 = engine.scratch().resolve_and_validate(sst_file_name(next_id + 100)).unwrap();
+    let uncomm_2 = engine
+        .scratch()
+        .resolve_and_validate(sst_file_name(next_id + 100))
+        .unwrap();
     fs::write(&uncomm_2, b"pure_garbage_crc_mismatch_content").unwrap();
 
     drop(engine);
@@ -145,7 +161,10 @@ fn challenge_failpoint_2_multiple_uncommitted_ssts_and_garbage_sst() {
 
     // Verification:
     assert!(!uncomm_1.exists(), "Uncommitted SSTable must be swept");
-    assert!(!uncomm_2.exists(), "Garbage unreferenced SSTable must be swept without panic");
+    assert!(
+        !uncomm_2.exists(),
+        "Garbage unreferenced SSTable must be swept without panic"
+    );
     assert_eq!(recovered.manifest().levels[0].len(), 4);
     assert_eq!(recovered.manifest().levels[1].len(), 0);
 
@@ -181,7 +200,10 @@ fn challenge_failpoint_3_manifest_tmp_edge_cases() {
     let res = engine.compact_level_with_failpoint(0, Some("crash_mid_manifest_tmp"));
     assert!(res.is_err());
 
-    let man_tmp = engine.scratch().resolve_and_validate(MANIFEST_TEMP_FILE_NAME).unwrap();
+    let man_tmp = engine
+        .scratch()
+        .resolve_and_validate(MANIFEST_TEMP_FILE_NAME)
+        .unwrap();
     // Overwrite with zero bytes to challenge recovery against empty temp file
     fs::write(&man_tmp, b"").unwrap();
     assert!(man_tmp.exists());
@@ -192,8 +214,15 @@ fn challenge_failpoint_3_manifest_tmp_edge_cases() {
     let reopened = ScratchDir::open(&dir).unwrap();
     let recovered = LsmEngine::open_with_flush_threshold(reopened, true, 1024).unwrap();
 
-    assert!(!man_tmp.exists(), "MANIFEST.tmp must be removed by orphan cleanup");
-    assert_eq!(recovered.manifest().levels[0].len(), 4, "Old MANIFEST must stay active");
+    assert!(
+        !man_tmp.exists(),
+        "MANIFEST.tmp must be removed by orphan cleanup"
+    );
+    assert_eq!(
+        recovered.manifest().levels[0].len(),
+        4,
+        "Old MANIFEST must stay active"
+    );
 
     for i in 1..=4 {
         let k = format!("mkey_{:02}", i).into_bytes();
@@ -215,22 +244,36 @@ fn challenge_failpoint_4_cascading_l0_and_l1_inputs_cleaned_up() {
 
     // Write 4 L0 files with overlapping keys:
     for i in 1..=4 {
-        engine.put(b"alpha".to_vec(), format!("v_{}", i).into_bytes()).unwrap();
-        engine.put(b"omega".to_vec(), format!("v_{}", i).into_bytes()).unwrap();
+        engine
+            .put(b"alpha".to_vec(), format!("v_{}", i).into_bytes())
+            .unwrap();
+        engine
+            .put(b"omega".to_vec(), format!("v_{}", i).into_bytes())
+            .unwrap();
         engine.flush().unwrap();
     }
     assert_eq!(engine.manifest().levels[0].len(), 4);
 
-    let l0_input_ids: Vec<u64> = engine.manifest().levels[0].iter().map(|m| m.table_id).collect();
+    let l0_input_ids: Vec<u64> = engine.manifest().levels[0]
+        .iter()
+        .map(|m| m.table_id)
+        .collect();
 
     // Trigger failpoint 4: Manifest commit succeeds, input SST deletion skipped
-    let res = engine.compact_level_with_failpoint(0, Some("crash_after_manifest_before_input_delete"));
+    let res =
+        engine.compact_level_with_failpoint(0, Some("crash_after_manifest_before_input_delete"));
     assert!(res.is_err());
 
     // Both input files and output files exist on disk before restart
     for &id in &l0_input_ids {
-        let p = engine.scratch().resolve_and_validate(sst_file_name(id)).unwrap();
-        assert!(p.exists(), "Input table must still exist on disk immediately after crash");
+        let p = engine
+            .scratch()
+            .resolve_and_validate(sst_file_name(id))
+            .unwrap();
+        assert!(
+            p.exists(),
+            "Input table must still exist on disk immediately after crash"
+        );
     }
 
     drop(engine);
@@ -240,13 +283,28 @@ fn challenge_failpoint_4_cascading_l0_and_l1_inputs_cleaned_up() {
     let recovered = LsmEngine::open_with_flush_threshold(reopened, true, 1024).unwrap();
 
     // Post-compaction state is valid:
-    assert_eq!(recovered.manifest().levels[0].len(), 0, "L0 must be compacted away");
-    assert_eq!(recovered.manifest().levels[1].len(), 1, "L1 must contain compacted table");
+    assert_eq!(
+        recovered.manifest().levels[0].len(),
+        0,
+        "L0 must be compacted away"
+    );
+    assert_eq!(
+        recovered.manifest().levels[1].len(),
+        1,
+        "L1 must contain compacted table"
+    );
 
     // All obsolete input SSTables must have been wiped by cleanup_orphans!
     for &id in &l0_input_ids {
-        let p = recovered.scratch().resolve_and_validate(sst_file_name(id)).unwrap();
-        assert!(!p.exists(), "Obsolete input SSTable {:?} must be unlinked", id);
+        let p = recovered
+            .scratch()
+            .resolve_and_validate(sst_file_name(id))
+            .unwrap();
+        assert!(
+            !p.exists(),
+            "Obsolete input SSTable {:?} must be unlinked",
+            id
+        );
     }
 
     // Winning values (v_4) must be preserved
@@ -273,12 +331,18 @@ fn challenge_recovery_idempotency_and_repeated_crash_mid_sweep() {
     // Create 6 orphan files
     let mut orphan_paths = Vec::new();
     for i in 100..103 {
-        let p = engine.scratch().resolve_and_validate(sst_file_name(i)).unwrap();
+        let p = engine
+            .scratch()
+            .resolve_and_validate(sst_file_name(i))
+            .unwrap();
         fs::write(&p, b"orphan_sst").unwrap();
         orphan_paths.push(p);
     }
     for i in 200..203 {
-        let p = engine.scratch().resolve_and_validate(sst_temp_file_name(i)).unwrap();
+        let p = engine
+            .scratch()
+            .resolve_and_validate(sst_temp_file_name(i))
+            .unwrap();
         fs::write(&p, b"orphan_tmp").unwrap();
         orphan_paths.push(p);
     }
@@ -300,7 +364,10 @@ fn challenge_recovery_idempotency_and_repeated_crash_mid_sweep() {
     // Simulate RECOVERY 2: engine reopened
     let reopened2 = ScratchDir::open(&dir).unwrap();
     let engine2 = LsmEngine::open_with_flush_threshold(reopened2, true, 1024).unwrap();
-    assert_eq!(engine2.last_open_summary().orphan_cleanup.total_removed(), 4);
+    assert_eq!(
+        engine2.last_open_summary().orphan_cleanup.total_removed(),
+        4
+    );
 
     // Verify all 6 orphans are gone
     for p in &orphan_paths {
@@ -342,7 +409,10 @@ fn challenge_orphan_cleanup_preserves_sentinel_and_foreign_files() {
     engine.flush().unwrap();
 
     // Place foreign non-LSM files in scratch root
-    let foreign_file = engine.scratch().resolve_and_validate("non_lsm_file.txt").unwrap();
+    let foreign_file = engine
+        .scratch()
+        .resolve_and_validate("non_lsm_file.txt")
+        .unwrap();
     fs::write(&foreign_file, b"important_log_or_backup").unwrap();
 
     let sub_dir = engine.scratch().root().join("sub_directory");
@@ -356,12 +426,24 @@ fn challenge_orphan_cleanup_preserves_sentinel_and_foreign_files() {
     let recovered = LsmEngine::open_with_flush_threshold(reopened, true, 1024).unwrap();
 
     // Verification:
-    let sentinel = recovered.scratch().resolve_and_validate(SENTINEL_FILE_NAME).unwrap();
-    let manifest_file = recovered.scratch().resolve_and_validate(MANIFEST_FILE_NAME).unwrap();
+    let sentinel = recovered
+        .scratch()
+        .resolve_and_validate(SENTINEL_FILE_NAME)
+        .unwrap();
+    let manifest_file = recovered
+        .scratch()
+        .resolve_and_validate(MANIFEST_FILE_NAME)
+        .unwrap();
 
     assert!(sentinel.exists(), "Sentinel must NEVER be deleted");
-    assert!(manifest_file.exists(), "Active MANIFEST must NEVER be deleted");
-    assert!(foreign_file.exists(), "Foreign non-LSM file must be preserved");
+    assert!(
+        manifest_file.exists(),
+        "Active MANIFEST must NEVER be deleted"
+    );
+    assert!(
+        foreign_file.exists(),
+        "Foreign non-LSM file must be preserved"
+    );
     assert!(sub_dir.exists(), "Subdirectories must not be deleted");
 
     let _ = fs::remove_dir_all(dir);
@@ -426,14 +508,20 @@ fn challenge_extended_30_round_compaction_crash_fuzzer() {
         // 1. Verify zero .tmp files
         for entry in fs::read_dir(&dir).unwrap() {
             let name = entry.unwrap().file_name().to_string_lossy().to_string();
-            assert!(!name.ends_with(".tmp"), "Round {}: found residual .tmp: {}", round, name);
+            assert!(
+                !name.ends_with(".tmp"),
+                "Round {}: found residual .tmp: {}",
+                round,
+                name
+            );
         }
 
         // 2. Verify all keys against oracle
         for (k, expected_opt) in &oracle {
             let actual = recovered.get(k).unwrap();
             assert_eq!(
-                &actual, expected_opt,
+                &actual,
+                expected_opt,
                 "Round {}: Mismatch on key {:?}",
                 round,
                 String::from_utf8_lossy(k)
@@ -450,7 +538,12 @@ fn challenge_extended_30_round_compaction_crash_fuzzer() {
             .unwrap()
             .collect();
 
-        assert_eq!(scan_actual.len(), live_expected.len(), "Round {}: Scan count mismatch", round);
+        assert_eq!(
+            scan_actual.len(),
+            live_expected.len(),
+            "Round {}: Scan count mismatch",
+            round
+        );
         for ((act_k, act_v), (exp_k, exp_v)) in scan_actual.iter().zip(live_expected.iter()) {
             assert_eq!(act_k, *exp_k);
             assert_eq!(act_v, *exp_v);
@@ -461,7 +554,10 @@ fn challenge_extended_30_round_compaction_crash_fuzzer() {
         let idemp_scratch = ScratchDir::open(&dir).unwrap();
         let second_eng = LsmEngine::open_with_flush_threshold(idemp_scratch, true, 512).unwrap();
         assert_eq!(
-            second_eng.last_open_summary().orphan_cleanup.total_removed(),
+            second_eng
+                .last_open_summary()
+                .orphan_cleanup
+                .total_removed(),
             0,
             "Round {}: Second consecutive open found orphans",
             round

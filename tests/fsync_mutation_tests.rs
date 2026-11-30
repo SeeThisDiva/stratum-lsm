@@ -46,9 +46,7 @@ fn run_mutation_trial(
         }
 
         if do_flush {
-            engine
-                .flush()
-                .map_err(|e| format!("flush failed: {}", e))?;
+            engine.flush().map_err(|e| format!("flush failed: {}", e))?;
         }
         if do_compact {
             engine

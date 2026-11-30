@@ -168,7 +168,9 @@ impl ScratchDir {
         for component in subpath_ref.components() {
             match component {
                 Component::ParentDir => {
-                    return Err(SafetyError::PathTraversalDetected(subpath_ref.to_path_buf()));
+                    return Err(SafetyError::PathTraversalDetected(
+                        subpath_ref.to_path_buf(),
+                    ));
                 }
                 Component::Prefix(_) | Component::RootDir => {
                     return Err(SafetyError::AbsolutePathRejected(subpath_ref.to_path_buf()));
@@ -424,9 +426,7 @@ pub fn spawn_child_with_retry(cmd: &mut Command) -> std::io::Result<Child> {
     loop {
         match cmd.spawn() {
             Ok(child) => return Ok(child),
-            Err(err)
-                if cfg!(windows) && err.raw_os_error() == Some(32) && attempts < 20 =>
-            {
+            Err(err) if cfg!(windows) && err.raw_os_error() == Some(32) && attempts < 20 => {
                 attempts += 1;
                 std::thread::sleep(Duration::from_millis(5 * u64::from(attempts)));
             }

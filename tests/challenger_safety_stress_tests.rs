@@ -20,7 +20,12 @@ static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1000);
 fn unique_challenger_dir(name: &str) -> PathBuf {
     let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_challenger_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_challenger_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     p
 }
 
@@ -57,7 +62,10 @@ fn challenge_sentinel_replaced_with_directory() {
         Err(SafetyError::MissingSentinel(p)) => {
             assert!(p.ends_with(SENTINEL_FILE_NAME));
         }
-        other => panic!("Expected MissingSentinel for directory sentinel, got {:?}", other),
+        other => panic!(
+            "Expected MissingSentinel for directory sentinel, got {:?}",
+            other
+        ),
     }
 
     // What if a ScratchDir was already created and sentinel was replaced with a dir mid-run?
@@ -70,13 +78,34 @@ fn challenge_sentinel_replaced_with_directory() {
     fs::create_dir(scratch.sentinel_path()).unwrap();
 
     // Verify all operations reject it immediately
-    assert!(matches!(scratch.verify_sentinel(), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.resolve_and_validate("data.db"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.create_child_file("data.db"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.remove_child_file("data.db"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.create_child_dir("subdir"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.calculate_total_size(), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.destroy_and_cleanup(), Err(SafetyError::MissingSentinel(_))));
+    assert!(matches!(
+        scratch.verify_sentinel(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.resolve_and_validate("data.db"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.create_child_file("data.db"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.remove_child_file("data.db"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.create_child_dir("subdir"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.calculate_total_size(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.destroy_and_cleanup(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
 
     // Clean up
     let _ = fs::remove_dir_all(&dir);
@@ -99,13 +128,34 @@ fn challenge_sentinel_deleted_mid_operation() {
     assert!(!scratch.sentinel_path().exists());
 
     // Every subsequent operation must fail immediately with MissingSentinel
-    assert!(matches!(scratch.verify_sentinel(), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.resolve_and_validate("another.wal"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.create_child_file("another.wal"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.remove_child_file("pre_test.wal"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.create_child_dir("new_sub"), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.calculate_total_size(), Err(SafetyError::MissingSentinel(_))));
-    assert!(matches!(scratch.destroy_and_cleanup(), Err(SafetyError::MissingSentinel(_))));
+    assert!(matches!(
+        scratch.verify_sentinel(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.resolve_and_validate("another.wal"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.create_child_file("another.wal"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.remove_child_file("pre_test.wal"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.create_child_dir("new_sub"),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.calculate_total_size(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
+    assert!(matches!(
+        scratch.destroy_and_cleanup(),
+        Err(SafetyError::MissingSentinel(_))
+    ));
 
     // Clean up
     let _ = fs::remove_dir_all(&dir);
@@ -118,23 +168,41 @@ fn challenge_sentinel_self_overwrite_or_deletion_rejected() {
 
     // 1. Attempting to delete sentinel directly via remove_child_file
     let del_direct = scratch.remove_child_file(SENTINEL_FILE_NAME);
-    assert!(matches!(del_direct, Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        del_direct,
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // 2. Attempting to delete sentinel via relative "./.lsm-scratch"
     let del_relative = scratch.remove_child_file(format!("./{}", SENTINEL_FILE_NAME));
-    assert!(matches!(del_relative, Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        del_relative,
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // 3. Attempting to overwrite sentinel directly via create_child_file
     let create_direct = scratch.create_child_file(SENTINEL_FILE_NAME);
-    assert!(matches!(create_direct, Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        create_direct,
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // 4. Attempting to overwrite sentinel via relative "./.lsm-scratch"
     let create_relative = scratch.create_child_file(format!("./{}", SENTINEL_FILE_NAME));
-    assert!(matches!(create_relative, Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        create_relative,
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // 5. Attempting to delete the root directory itself via remove_child_file("") or "."
-    assert!(matches!(scratch.remove_child_file(""), Err(SafetyError::PathOutsideScratch(_))));
-    assert!(matches!(scratch.remove_child_file("."), Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        scratch.remove_child_file(""),
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
+    assert!(matches!(
+        scratch.remove_child_file("."),
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // Verify sentinel is still intact
     assert!(scratch.sentinel_path().exists());
@@ -177,7 +245,10 @@ fn challenge_path_traversal_diverse_vectors() {
         let res = scratch.resolve_and_validate(vector);
         match res {
             Err(SafetyError::PathTraversalDetected(_)) => {}
-            other => panic!("Vector '{}' was not rejected with PathTraversalDetected! Got: {:?}", vector, other),
+            other => panic!(
+                "Vector '{}' was not rejected with PathTraversalDetected! Got: {:?}",
+                vector, other
+            ),
         }
 
         // Must reject in create_child_file
@@ -232,13 +303,19 @@ fn challenge_absolute_and_system_path_vectors() {
         let res = scratch.resolve_and_validate(vector);
         match res {
             Err(SafetyError::AbsolutePathRejected(_)) => {}
-            other => panic!("Vector '{}' was not rejected with AbsolutePathRejected! Got: {:?}", vector, other),
+            other => panic!(
+                "Vector '{}' was not rejected with AbsolutePathRejected! Got: {:?}",
+                vector, other
+            ),
         }
 
         let create_res = scratch.create_child_file(vector);
         match create_res {
             Err(SafetyError::AbsolutePathRejected(_)) => {}
-            other => panic!("create_child_file for vector '{}' was not rejected! Got: {:?}", vector, other),
+            other => panic!(
+                "create_child_file for vector '{}' was not rejected! Got: {:?}",
+                vector, other
+            ),
         }
     }
 
@@ -252,7 +329,9 @@ fn challenge_deeply_nested_valid_paths_stay_contained() {
 
     // 10 levels deep inside scratch
     let deep_path = "l1/l2/l3/l4/l5/l6/l7/l8/l9/l10/leaf.dat";
-    let mut file = scratch.create_child_file(deep_path).expect("valid deep file should succeed");
+    let mut file = scratch
+        .create_child_file(deep_path)
+        .expect("valid deep file should succeed");
     file.write_all(b"deep payload").unwrap();
     drop(file);
 
@@ -296,9 +375,14 @@ fn challenge_storage_quota_exact_boundaries() {
     assert_eq!(size_now, quota);
 
     // 3. Next file creation MUST be rejected because size_now >= quota
-    let quota_err = scratch.create_child_file("chunk3.dat").expect_err("should exceed quota");
+    let quota_err = scratch
+        .create_child_file("chunk3.dat")
+        .expect_err("should exceed quota");
     match quota_err {
-        SafetyError::QuotaExceeded { current_bytes, max_bytes } => {
+        SafetyError::QuotaExceeded {
+            current_bytes,
+            max_bytes,
+        } => {
             assert_eq!(current_bytes, quota);
             assert_eq!(max_bytes, quota);
         }
@@ -311,7 +395,9 @@ fn challenge_storage_quota_exact_boundaries() {
     assert_eq!(freed_size, quota - 50);
 
     // 5. Creation must now succeed again!
-    let mut f3 = scratch.create_child_file("chunk3.dat").expect("creation allowed after free");
+    let mut f3 = scratch
+        .create_child_file("chunk3.dat")
+        .expect("creation allowed after free");
     f3.write_all(&[0xCC; 25]).unwrap();
     drop(f3);
 
@@ -326,7 +412,10 @@ fn challenge_storage_quota_zero_limit() {
     // Sentinel exists (> 0 bytes), so current size (24 bytes) >= quota (0 bytes)
     let res = scratch.create_child_file("test.txt");
     match res {
-        Err(SafetyError::QuotaExceeded { current_bytes, max_bytes }) => {
+        Err(SafetyError::QuotaExceeded {
+            current_bytes,
+            max_bytes,
+        }) => {
             assert!(current_bytes > 0);
             assert_eq!(max_bytes, 0);
         }
@@ -363,7 +452,10 @@ fn challenge_storage_quota_multi_directory_accounting() {
     assert_eq!(total, initial + 300);
 
     // Quota now reached; next creation fails
-    assert!(matches!(scratch.create_child_file("overflow.bin"), Err(SafetyError::QuotaExceeded { .. })));
+    assert!(matches!(
+        scratch.create_child_file("overflow.bin"),
+        Err(SafetyError::QuotaExceeded { .. })
+    ));
 
     scratch.destroy_and_cleanup().unwrap();
 }
@@ -438,12 +530,20 @@ fn challenge_child_process_drop_reaps_process() {
     #[cfg(windows)]
     {
         let check = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &format!("Get-Process -Id {} -ErrorAction SilentlyContinue", pid)])
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!("Get-Process -Id {} -ErrorAction SilentlyContinue", pid),
+            ])
             .output()
             .expect("run powershell check");
         // If process was killed, stdout will be empty or status non-zero
         let stdout = String::from_utf8_lossy(&check.stdout);
-        assert!(!stdout.contains("ping"), "Child process PID {} should have been terminated on Drop!", pid);
+        assert!(
+            !stdout.contains("ping"),
+            "Child process PID {} should have been terminated on Drop!",
+            pid
+        );
     }
 
     #[cfg(not(windows))]
@@ -452,7 +552,11 @@ fn challenge_child_process_drop_reaps_process() {
             .args(["-0", &pid.to_string()])
             .output()
             .expect("check pid");
-        assert!(!check.status.success(), "Child process PID {} should have been terminated on Drop!", pid);
+        assert!(
+            !check.status.success(),
+            "Child process PID {} should have been terminated on Drop!",
+            pid
+        );
     }
 }
 
@@ -512,7 +616,11 @@ fn challenge_no_forbidden_kill_utilities_in_codebase() {
     for forbidden in forbidden_names {
         let lines: Vec<&str> = safety_code
             .lines()
-            .filter(|line| !line.trim().starts_with("//") && !line.trim().starts_with("///") && !line.trim().starts_with("//!"))
+            .filter(|line| {
+                !line.trim().starts_with("//")
+                    && !line.trim().starts_with("///")
+                    && !line.trim().starts_with("//!")
+            })
             .filter(|line| line.contains(forbidden))
             .collect();
         assert!(
@@ -524,7 +632,6 @@ fn challenge_no_forbidden_kill_utilities_in_codebase() {
     }
 }
 
-
 // =========================================================================
 // 6. Additional Adversarial Edge Cases: Concurrency, Unicode, Edge Paths
 // =========================================================================
@@ -535,8 +642,14 @@ fn challenge_empty_and_dot_path_handling() {
     let scratch = ScratchDir::create(&dir).unwrap();
 
     // 1. remove_child_file with "" or "." must reject with PathOutsideScratch (cannot delete root)
-    assert!(matches!(scratch.remove_child_file(""), Err(SafetyError::PathOutsideScratch(_))));
-    assert!(matches!(scratch.remove_child_file("."), Err(SafetyError::PathOutsideScratch(_))));
+    assert!(matches!(
+        scratch.remove_child_file(""),
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
+    assert!(matches!(
+        scratch.remove_child_file("."),
+        Err(SafetyError::PathOutsideScratch(_))
+    ));
 
     // 2. create_child_file with "" or "." tries to create a file at directory root, which must safely error (IO error: directory)
     assert!(scratch.create_child_file("").is_err());
@@ -565,7 +678,9 @@ fn challenge_unicode_and_complex_subpaths() {
     ];
 
     for path in complex_paths {
-        let mut file = scratch.create_child_file(path).expect("valid complex path must succeed");
+        let mut file = scratch
+            .create_child_file(path)
+            .expect("valid complex path must succeed");
         file.write_all(b"complex path content").unwrap();
         drop(file);
 
@@ -587,7 +702,11 @@ fn challenge_concurrent_scratch_dir_usage() {
     use std::thread;
 
     let dir = unique_challenger_dir("concurrency_stress");
-    let scratch = Arc::new(ScratchDir::create(&dir).unwrap().with_quota(10 * 1024 * 1024));
+    let scratch = Arc::new(
+        ScratchDir::create(&dir)
+            .unwrap()
+            .with_quota(10 * 1024 * 1024),
+    );
 
     let mut handles = Vec::new();
     let thread_count = 8;
@@ -656,12 +775,18 @@ fn challenge_symlink_escape_detection() {
                 assert!(p.ends_with("secret_external.txt"));
             }
             Err(SafetyError::MissingSentinel(_)) => {}
-            other => panic!("Symlink escape was NOT blocked by PathOutsideScratch! Got: {:?}", other),
+            other => panic!(
+                "Symlink escape was NOT blocked by PathOutsideScratch! Got: {:?}",
+                other
+            ),
         }
 
         // Also test creating a child file through the symlink
         let create_attempt = scratch.create_child_file("symlink_outside/evil.txt");
-        assert!(matches!(create_attempt, Err(SafetyError::PathOutsideScratch(_))));
+        assert!(matches!(
+            create_attempt,
+            Err(SafetyError::PathOutsideScratch(_))
+        ));
     }
 
     // Clean up

@@ -47,11 +47,9 @@ fn run_simfs_fuzz_epoch(seed: u64, total_cycles: u64, epoch_len: u64, idempotenc
 
         let sim_fs = SimFs::new();
         let fs_arc: Arc<dyn Fs> = Arc::new(sim_fs.clone());
-        let scratch = ScratchDir::create_with_fs(
-            format!("sim_test_{:#x}_{}", seed, epoch_idx),
-            fs_arc,
-        )
-        .expect("create SimFs ScratchDir");
+        let scratch =
+            ScratchDir::create_with_fs(format!("sim_test_{:#x}_{}", seed, epoch_idx), fs_arc)
+                .expect("create SimFs ScratchDir");
 
         let all_keys: Vec<Vec<u8>> = (0..10)
             .map(|i| {
@@ -154,10 +152,7 @@ fn run_simfs_fuzz_epoch(seed: u64, total_cycles: u64, epoch_len: u64, idempotenc
                     0 => rng.next_range(1, WAL_RECORD_HEADER_SIZE.min(encoded.len())),
                     1 => rng.next_range(
                         WAL_RECORD_HEADER_SIZE,
-                        encoded
-                            .len()
-                            .saturating_sub(1)
-                            .max(WAL_RECORD_HEADER_SIZE),
+                        encoded.len().saturating_sub(1).max(WAL_RECORD_HEADER_SIZE),
                     ),
                     _ => encoded.len(),
                 };

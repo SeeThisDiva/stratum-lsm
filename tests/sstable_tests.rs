@@ -20,7 +20,12 @@ static SST_TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
 fn unique_sst_scratch(name: &str) -> (PathBuf, ScratchDir) {
     let id = SST_TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_sst_test_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_sst_test_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     let _ = fs::remove_dir_all(&p);
     let scratch = ScratchDir::create(&p).expect("scratch creation must succeed");
     (p, scratch)
@@ -37,10 +42,7 @@ fn test_sstable_naming_and_id_parsing() {
         parse_sst_table_id(&PathBuf::from("/tmp/db/000099.sst")),
         Some(99)
     );
-    assert_eq!(
-        parse_sst_table_id(&PathBuf::from("000001.sst.tmp")),
-        None
-    );
+    assert_eq!(parse_sst_table_id(&PathBuf::from("000001.sst.tmp")), None);
     assert_eq!(parse_sst_table_id(&PathBuf::from("000001.wal")), None);
 }
 
@@ -74,7 +76,10 @@ fn test_sstable_write_and_read_multi_block_with_tombstones() {
     assert_eq!(meta.max_key, b"user_key_00399".to_vec());
 
     // Ensure temporary file was renamed away cleanly
-    assert!(!scratch.resolve_and_validate("000001.sst.tmp").unwrap().exists());
+    assert!(!scratch
+        .resolve_and_validate("000001.sst.tmp")
+        .unwrap()
+        .exists());
     assert!(scratch.resolve_and_validate("000001.sst").unwrap().exists());
 
     let mut reader = SstableReader::open("000001.sst", &scratch).expect("open SSTable");

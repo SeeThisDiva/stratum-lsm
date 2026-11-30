@@ -168,10 +168,7 @@ fn test_memtable_bounded_range_scan() {
     m.put_slice(b"k50", b"v50").unwrap();
 
     // Half-open range [k20, k40)
-    let half_open: Vec<&[u8]> = m
-        .scan_range(b"k20", b"k40")
-        .map(|(k, _)| k)
-        .collect();
+    let half_open: Vec<&[u8]> = m.scan_range(b"k20", b"k40").map(|(k, _)| k).collect();
     assert_eq!(half_open, vec![b"k20".as_slice(), b"k30".as_slice()]);
 
     // Range from [k30, ...)
@@ -187,10 +184,7 @@ fn test_memtable_bounded_range_scan() {
 
     // Inclusive range [k20, k40]
     let inclusive: Vec<&[u8]> = m
-        .scan((
-            Bound::Included(&b"k20"[..]),
-            Bound::Included(&b"k40"[..]),
-        ))
+        .scan((Bound::Included(&b"k20"[..]), Bound::Included(&b"k40"[..])))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(
@@ -328,10 +322,7 @@ fn test_memtable_empty_range() {
 
     // Range where start > end
     let empty_items: Vec<_> = m
-        .scan((
-            Bound::Excluded(&b"z"[..]),
-            Bound::Included(&b"a"[..]),
-        ))
+        .scan((Bound::Excluded(&b"z"[..]), Bound::Included(&b"a"[..])))
         .collect();
     assert!(empty_items.is_empty());
 
@@ -380,8 +371,7 @@ fn test_memtable_iter_entries_for_flush() {
     m.delete_slice(b"k2").unwrap();
     m.put_slice(b"k3", b"v3").unwrap();
 
-    let entries: Vec<(&[u8], &stratum_lsm::memtable::MemtableEntry)> =
-        m.iter_entries().collect();
+    let entries: Vec<(&[u8], &stratum_lsm::memtable::MemtableEntry)> = m.iter_entries().collect();
 
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0].0, b"k1".as_slice());

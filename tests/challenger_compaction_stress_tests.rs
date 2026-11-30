@@ -84,7 +84,10 @@ fn challenge_massive_overwrites_space_reclamation_and_no_bloat() {
         pre_l0_tables
     );
 
-    let pre_disk_bytes: u64 = engine.manifest().levels[0].iter().map(|m| m.file_size).sum();
+    let pre_disk_bytes: u64 = engine.manifest().levels[0]
+        .iter()
+        .map(|m| m.file_size)
+        .sum();
     // 4000 writes * ~530 bytes ≈ > 2.0 MB
     assert!(
         pre_disk_bytes > 1_500_000,
@@ -154,7 +157,10 @@ fn challenge_massive_overwrites_space_reclamation_and_no_bloat() {
         assert_eq!(engine.get(&key).unwrap(), None);
     }
     let empty_scan: Vec<(Vec<u8>, Vec<u8>)> = engine.scan(..).unwrap().collect();
-    assert!(empty_scan.is_empty(), "Scan must be completely empty after full deletion");
+    assert!(
+        empty_scan.is_empty(),
+        "Scan must be completely empty after full deletion"
+    );
 
     let _ = fs::remove_dir_all(dir);
 }
@@ -245,7 +251,11 @@ fn challenge_multilevel_cascading_range_scan_ordering() {
 
     // Full range scan verification against reference BTreeMap
     let full_scan: Vec<(Vec<u8>, Vec<u8>)> = engine.scan(..).unwrap().collect();
-    assert_eq!(full_scan.len(), reference.len(), "Full scan length mismatch");
+    assert_eq!(
+        full_scan.len(),
+        reference.len(),
+        "Full scan length mismatch"
+    );
 
     for (actual, (expected_k, expected_v)) in full_scan.iter().zip(reference.iter()) {
         assert_eq!(&actual.0, expected_k, "Scan key mismatch");
@@ -287,7 +297,8 @@ fn challenge_multilevel_cascading_range_scan_ordering() {
             .collect();
 
         assert_eq!(
-            sub_actual, sub_expected,
+            sub_actual,
+            sub_expected,
             "Sub-range [{:?}, {:?}] mismatch",
             String::from_utf8_lossy(lo),
             String::from_utf8_lossy(hi)
@@ -340,7 +351,10 @@ fn challenge_concurrent_reads_and_background_compaction() {
                 eng.get(&k).unwrap()
             };
             if let Some(val) = res {
-                assert!(!val.is_empty(), "Point get returned empty value unexpectedly");
+                assert!(
+                    !val.is_empty(),
+                    "Point get returned empty value unexpectedly"
+                );
             }
             count_r1.fetch_add(1, Ordering::Relaxed);
         }
@@ -475,21 +489,32 @@ fn challenge_extreme_key_value_boundaries_and_tombstone_purging() {
     let prefix_3 = b"null_prefix\x00\x00".to_vec();
 
     // Insert extreme boundary items
-    engine.put(max_key.clone(), b"max_key_val".to_vec()).unwrap();
-    engine.put(byte_zero.clone(), zero_byte_val.clone()).unwrap();
+    engine
+        .put(max_key.clone(), b"max_key_val".to_vec())
+        .unwrap();
+    engine
+        .put(byte_zero.clone(), zero_byte_val.clone())
+        .unwrap();
     engine.put(byte_one.clone(), b"one_val".to_vec()).unwrap();
-    engine.put(byte_max.clone(), b"max_byte_val".to_vec()).unwrap();
+    engine
+        .put(byte_max.clone(), b"max_byte_val".to_vec())
+        .unwrap();
     engine.put(prefix_1.clone(), b"p1".to_vec()).unwrap();
     engine.put(prefix_2.clone(), b"p2".to_vec()).unwrap();
     engine.put(prefix_3.clone(), b"p3".to_vec()).unwrap();
-    engine.put(b"max_val_key".to_vec(), max_val.clone()).unwrap();
+    engine
+        .put(b"max_val_key".to_vec(), max_val.clone())
+        .unwrap();
 
     engine.flush().unwrap();
 
     // Verify all boundary items immediately via get and scan
     assert_eq!(engine.get(&max_key).unwrap(), Some(b"max_key_val".to_vec()));
     assert_eq!(engine.get(&byte_zero).unwrap(), Some(zero_byte_val.clone()));
-    assert_eq!(engine.get(&byte_max).unwrap(), Some(b"max_byte_val".to_vec()));
+    assert_eq!(
+        engine.get(&byte_max).unwrap(),
+        Some(b"max_byte_val".to_vec())
+    );
     assert_eq!(engine.get(&prefix_2).unwrap(), Some(b"p2".to_vec()));
     assert_eq!(engine.get(b"max_val_key").unwrap(), Some(max_val.clone()));
 
@@ -499,7 +524,10 @@ fn challenge_extreme_key_value_boundaries_and_tombstone_purging() {
     // Verify after compaction all extreme boundary items remain exact
     assert_eq!(engine.get(&max_key).unwrap(), Some(b"max_key_val".to_vec()));
     assert_eq!(engine.get(&byte_zero).unwrap(), Some(zero_byte_val.clone()));
-    assert_eq!(engine.get(&byte_max).unwrap(), Some(b"max_byte_val".to_vec()));
+    assert_eq!(
+        engine.get(&byte_max).unwrap(),
+        Some(b"max_byte_val".to_vec())
+    );
     assert_eq!(engine.get(&prefix_1).unwrap(), Some(b"p1".to_vec()));
     assert_eq!(engine.get(&prefix_2).unwrap(), Some(b"p2".to_vec()));
     assert_eq!(engine.get(&prefix_3).unwrap(), Some(b"p3".to_vec()));
@@ -551,7 +579,10 @@ fn challenge_extreme_key_value_boundaries_and_tombstone_purging() {
 
     // Verify "deep_key" is still None and "other_deep" survived
     assert_eq!(engine.get(b"deep_key").unwrap(), None);
-    assert_eq!(engine.get(b"other_deep").unwrap(), Some(b"v_other_l2".to_vec()));
+    assert_eq!(
+        engine.get(b"other_deep").unwrap(),
+        Some(b"v_other_l2".to_vec())
+    );
 
     let _ = fs::remove_dir_all(dir);
 }
@@ -587,12 +618,19 @@ fn challenge_zero_output_compaction_all_tombstones_purged() {
     // Winning entries: temp_k1 (Tombstone), temp_k2 (Tombstone).
     // Because levels 2..=6 have NO tables containing temp_k1 or temp_k2, both tombstones can be dropped!
     // Resulting surviving entries: 0!
-    let summary = engine.compact_level(0).unwrap().expect("compaction must succeed");
+    let summary = engine
+        .compact_level(0)
+        .unwrap()
+        .expect("compaction must succeed");
 
     assert_eq!(summary.level_from, 0);
     assert_eq!(summary.level_to, 1);
     assert_eq!(summary.input_tables.len(), 2);
-    assert_eq!(summary.output_tables.len(), 0, "Must produce 0 output tables!");
+    assert_eq!(
+        summary.output_tables.len(),
+        0,
+        "Must produce 0 output tables!"
+    );
     assert_eq!(summary.keys_dropped, 2, "2 older puts dropped");
     assert_eq!(summary.tombstones_dropped, 2, "2 tombstones purged");
 

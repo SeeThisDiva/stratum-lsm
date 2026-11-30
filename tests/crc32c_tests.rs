@@ -3,10 +3,10 @@
 //! Validates standard check vectors, streaming equivalence, chunking invariance,
 //! bit-flip sensitivity, Hamming distance properties, and collision resistance.
 
+use std::collections::HashSet;
 use stratum_lsm::crc32c::{
     crc32c, crc32c_update, Crc32cHasher, CASTAGNOLI_POLYNOMIAL_REFLECTED, CRC32C_TABLE,
 };
-use std::collections::HashSet;
 
 /// Standard check vector from RFC 3720 (iSCSI):
 /// CRC32C of ASCII string "123456789" MUST equal 0xE3069283.
@@ -132,7 +132,8 @@ fn test_multi_kilobyte_buffers() {
 /// `crc32c(&full_data) == crc32c_update(crc32c(&part1), &part2)`
 #[test]
 fn test_incremental_streaming_equivalence() {
-    let full_data = b"The quick brown fox jumps over the lazy dog. Castagnoli CRC32C streaming check.";
+    let full_data =
+        b"The quick brown fox jumps over the lazy dog. Castagnoli CRC32C streaming check.";
     let full_crc = crc32c(full_data);
 
     // Test splitting at every single byte boundary
@@ -221,7 +222,7 @@ fn test_single_bit_flip_sensitivity() {
             assert_ne!(
                 corrupted_crc, original_crc,
                 "Single bit flip at byte {byte_idx}, bit {bit_idx} went undetected in ASCII string!"
-            );
+);
         }
     }
 
@@ -237,7 +238,7 @@ fn test_single_bit_flip_sensitivity() {
             assert_ne!(
                 corrupted_crc, original_crc_64,
                 "Single bit flip at byte {byte_idx}, bit {bit_idx} went undetected in 64-byte payload!"
-            );
+);
         }
     }
 

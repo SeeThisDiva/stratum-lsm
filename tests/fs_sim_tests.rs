@@ -4,9 +4,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use stratum_lsm::fs::{
-    Fs, OpenOptionsSpec, RealFs, SimFs, SimFsOmitSync,
-};
+use stratum_lsm::fs::{Fs, OpenOptionsSpec, RealFs, SimFs, SimFsOmitSync};
 use stratum_lsm::oracle::{
     verify_invariants, verify_recovery_idempotency, verify_simfs_recovery_idempotency, InFlightOp,
     ReferenceOracle, XorShift64,
@@ -19,7 +17,12 @@ static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
 fn unique_temp_dir(name: &str) -> PathBuf {
     let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_fs_sim_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_fs_sim_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     p
 }
 
@@ -179,8 +182,14 @@ fn test_sim_fs_durable_vs_pending_bytes_and_crash_truncation() {
             panic!("Unexpected post-crash truncate state: {:?}", bytes);
         }
     }
-    assert!(saw_reverted, "Expected unsynced set_len to revert on some seeds");
-    assert!(saw_truncated, "Expected unsynced set_len to persist on some seeds");
+    assert!(
+        saw_reverted,
+        "Expected unsynced set_len to revert on some seeds"
+    );
+    assert!(
+        saw_truncated,
+        "Expected unsynced set_len to persist on some seeds"
+    );
 }
 
 #[test]
@@ -349,7 +358,8 @@ fn test_sim_fs_omit_sync_knobs() {
 fn test_scratch_dir_with_sim_fs_and_lsm_engine_crash_recovery() {
     let sim = SimFs::new();
     let fs_arc: Arc<dyn Fs> = Arc::new(sim.clone());
-    let scratch = ScratchDir::create_with_fs("sim_engine_root", fs_arc).expect("create sim scratch");
+    let scratch =
+        ScratchDir::create_with_fs("sim_engine_root", fs_arc).expect("create sim scratch");
 
     // Immediate crash must preserve .lsm-scratch sentinel and scratch root
     sim.crash(1);
@@ -368,7 +378,11 @@ fn test_scratch_dir_with_sim_fs_and_lsm_engine_crash_recovery() {
         let mut engine =
             LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
                 .expect("open engine on SimFs");
-        engine.set_compaction_options(CompactionOptions::default().l0_trigger_files(2).target_file_size(512));
+        engine.set_compaction_options(
+            CompactionOptions::default()
+                .l0_trigger_files(2)
+                .target_file_size(512),
+        );
 
         for step in 0..120u32 {
             let k = all_keys[rng.next_usize(all_keys.len())].clone();
@@ -381,8 +395,12 @@ fn test_scratch_dir_with_sim_fs_and_lsm_engine_crash_recovery() {
                 oracle.apply_put(k, v);
             }
             if step == 80 {
-                engine.trigger_compaction().expect("trigger background compaction");
-                engine.wait_for_compaction().expect("wait background compaction");
+                engine
+                    .trigger_compaction()
+                    .expect("trigger background compaction");
+                engine
+                    .wait_for_compaction()
+                    .expect("wait background compaction");
             }
         }
         engine.compact_all().expect("compact_all");
@@ -391,9 +409,8 @@ fn test_scratch_dir_with_sim_fs_and_lsm_engine_crash_recovery() {
     // Crash after operations + flushes + compactions
     sim.crash(777);
 
-    let recovered =
-        LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
-            .expect("recover engine on SimFs");
+    let recovered = LsmEngine::open_with_flush_threshold(scratch.clone(), true, flush_threshold)
+        .expect("recover engine on SimFs");
     verify_invariants(&recovered, &oracle, None, &all_keys).expect("invariants pass");
     drop(recovered);
 
@@ -574,7 +591,12 @@ fn test_reference_oracle_and_invariant_checks() {
     assert!(verify_invariants(&engine, &oracle, None, &all_keys).is_err());
 
     drop(engine);
-    verify_recovery_idempotency(&scratch, true, stratum_lsm::DEFAULT_FLUSH_THRESHOLD, &all_keys)
-        .expect("idempotent recovery");
+    verify_recovery_idempotency(
+        &scratch,
+        true,
+        stratum_lsm::DEFAULT_FLUSH_THRESHOLD,
+        &all_keys,
+    )
+    .expect("idempotent recovery");
     scratch.destroy_and_cleanup().expect("cleanup");
 }

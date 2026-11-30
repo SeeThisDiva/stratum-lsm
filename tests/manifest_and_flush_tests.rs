@@ -12,7 +12,9 @@ use stratum_lsm::manifest::{
 };
 use stratum_lsm::memtable::Memtable;
 use stratum_lsm::safety::{ScratchDir, SENTINEL_FILE_NAME};
-use stratum_lsm::sstable::{sst_file_name, sst_temp_file_name, SstableMeta, SstableReader, SstableWriter};
+use stratum_lsm::sstable::{
+    sst_file_name, sst_temp_file_name, SstableMeta, SstableReader, SstableWriter,
+};
 use stratum_lsm::wal::{wal_file_name, WalRecordKind, WalRecovery, WalWriter};
 
 static MANIFEST_TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -104,7 +106,8 @@ fn test_atomic_memtable_flush_end_to_end_multi_cycle() {
     let (dir, scratch) = unique_manifest_scratch("atomic_flush_cycles");
 
     let mut manifest = Manifest::load_or_create(&scratch).unwrap();
-    let mut wal = WalWriter::open(wal_file_name(manifest.active_wal_segment), &scratch, true).unwrap();
+    let mut wal =
+        WalWriter::open(wal_file_name(manifest.active_wal_segment), &scratch, true).unwrap();
     let mut memtable = Memtable::new();
 
     // Flush on empty memtable is a clean no-op
@@ -166,10 +169,7 @@ fn test_atomic_memtable_flush_end_to_end_multi_cycle() {
     // Verify both SSTables on disk can be opened and read cleanly
     let mut r1 = SstableReader::open(sst_file_name(1), &scratch).unwrap();
     let mut r2 = SstableReader::open(sst_file_name(2), &scratch).unwrap();
-    assert_eq!(
-        r1.get_value(b"k_002").unwrap(),
-        Some(b"v_c1_002".to_vec())
-    );
+    assert_eq!(r1.get_value(b"k_002").unwrap(), Some(b"v_c1_002".to_vec()));
     // In table 2 (seq 32), k_002 was deleted (tombstone)
     assert!(r2.get_entry(b"k_002").unwrap().unwrap().is_tombstone());
 
@@ -217,7 +217,9 @@ fn test_crash_at_every_flush_stage_preserves_old_or_new_state_and_cleans_orphans
     // partially written, but MANIFEST was NOT renamed yet!
     // =========================================================================
     SstableWriter::write_from_memtable(&memtable, 1, 0, &scratch).unwrap();
-    let manifest_tmp = scratch.resolve_and_validate(MANIFEST_TEMP_FILE_NAME).unwrap();
+    let manifest_tmp = scratch
+        .resolve_and_validate(MANIFEST_TEMP_FILE_NAME)
+        .unwrap();
     fs::write(&manifest_tmp, b"partial_manifest_tmp").unwrap();
 
     // Restart & Recover:
@@ -262,8 +264,14 @@ fn test_crash_at_every_flush_stage_preserves_old_or_new_state_and_cleans_orphans
     // Live 000001.sst, active 000002.wal, MANIFEST, and .lsm-scratch sentinel remain intact!
     assert!(scratch.resolve_and_validate("000001.sst").unwrap().exists());
     assert!(scratch.resolve_and_validate("000002.wal").unwrap().exists());
-    assert!(scratch.resolve_and_validate(MANIFEST_FILE_NAME).unwrap().exists());
-    assert!(scratch.resolve_and_validate(SENTINEL_FILE_NAME).unwrap().exists());
+    assert!(scratch
+        .resolve_and_validate(MANIFEST_FILE_NAME)
+        .unwrap()
+        .exists());
+    assert!(scratch
+        .resolve_and_validate(SENTINEL_FILE_NAME)
+        .unwrap()
+        .exists());
 
     let _ = fs::remove_dir_all(dir);
 }

@@ -3,7 +3,7 @@
 # scripts/run_wsl2_benchmarks.sh
 # Phase 8 Benchmark Runner for stratum-lsm vs RocksDB & LMDB on Linux WSL2 ext4.
 #
-# Enforces AGENT_GUIDE.md §5 & §9:
+# Enforces the durability specification & §9:
 # - Must execute on native Linux ext4 (never /mnt/c or drvfs/9p).
 # - Installs Python competitor packages only into a temporary /tmp venv.
 # ==============================================================================
@@ -16,7 +16,7 @@ echo "========================================================================"
 
 CURRENT_DIR="$(pwd)"
 if [[ "${CURRENT_DIR}" =~ ^/mnt/ ]]; then
-    echo "ERROR: AGENT_GUIDE.md §5 forbids running under /mnt/. Copy to ext4 (e.g. ~/stratum-lsm)." >&2
+    echo "ERROR: the durability specification forbids running under /mnt/. Copy to ext4 (e.g. ~/stratum-lsm)." >&2
     exit 1
 fi
 

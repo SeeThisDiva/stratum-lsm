@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::Bound;
 
 use stratum_lsm::error::StorageError;
-use stratum_lsm::memtable::{
-    Memtable, ESTIMATED_ENTRY_OVERHEAD, MAX_KEY_SIZE, MAX_VALUE_SIZE,
-};
+use stratum_lsm::memtable::{Memtable, ESTIMATED_ENTRY_OVERHEAD, MAX_KEY_SIZE, MAX_VALUE_SIZE};
 use stratum_lsm::oracle::XorShift64;
 
 // 1. Comprehensive fuzzing against an independent reference oracle.
@@ -42,7 +40,9 @@ fn test_adversarial_oracle_fuzzing() {
             let val_len = rng.next_usize(256);
             let val = rng.gen_bytes(val_len);
 
-            memtable.put(key.clone(), val.clone()).expect("valid put must succeed");
+            memtable
+                .put(key.clone(), val.clone())
+                .expect("valid put must succeed");
             oracle.insert(key.clone(), Some(val.clone()));
 
             // Point query immediate assertion
@@ -56,7 +56,9 @@ fn test_adversarial_oracle_fuzzing() {
                 rng.gen_bytes(len)
             };
 
-            memtable.delete(key.clone()).expect("valid delete must succeed");
+            memtable
+                .delete(key.clone())
+                .expect("valid delete must succeed");
             oracle.insert(key.clone(), None);
 
             // Point query immediate assertion (must be None)
@@ -111,7 +113,12 @@ fn test_adversarial_oracle_fuzzing() {
 
         // Periodic structural invariant assertion (every 1000 ops)
         if op_idx % 1000 == 0 {
-            assert_eq!(memtable.len(), oracle.len(), "Total entries mismatch at op {}", op_idx);
+            assert_eq!(
+                memtable.len(),
+                oracle.len(),
+                "Total entries mismatch at op {}",
+                op_idx
+            );
 
             let mut expected_raw = 0usize;
             let mut expected_live_count = 0usize;
@@ -155,16 +162,22 @@ fn test_adversarial_boundary_conditions() {
     let mut memtable = Memtable::new();
 
     // 0-byte key (empty key)
-    memtable.put_slice(b"", b"empty_key").expect("empty key is valid");
+    memtable
+        .put_slice(b"", b"empty_key")
+        .expect("empty key is valid");
     assert_eq!(memtable.get(b""), Some(b"empty_key".as_slice()));
     assert_eq!(memtable.len(), 1);
 
     // 0-byte value (empty value)
-    memtable.put_slice(b"empty_val_key", b"").expect("empty value is valid");
+    memtable
+        .put_slice(b"empty_val_key", b"")
+        .expect("empty value is valid");
     assert_eq!(memtable.get(b"empty_val_key"), Some(b"".as_slice()));
 
     // Both key and value 0-bytes
-    memtable.put_slice(b"", b"").expect("empty key and empty value is valid");
+    memtable
+        .put_slice(b"", b"")
+        .expect("empty key and empty value is valid");
     assert_eq!(memtable.get(b""), Some(b"".as_slice()));
 
     // 1024-byte key (exact maximum key size)
@@ -175,7 +188,9 @@ fn test_adversarial_boundary_conditions() {
     assert_eq!(memtable.get(&max_key), Some(b"max_key_payload".as_slice()));
 
     // Delete with 1024-byte key
-    memtable.delete(max_key.clone()).expect("delete 1024-byte key must succeed");
+    memtable
+        .delete(max_key.clone())
+        .expect("delete 1024-byte key must succeed");
     assert_eq!(memtable.get(&max_key), None);
 
     // 1 MiB value (exact maximum value size)
@@ -194,10 +209,7 @@ fn test_adversarial_boundary_conditions() {
 
     // Assert strictly sorted ordering across full byte range
     let byte_keys: Vec<u8> = memtable
-        .scan((
-            Bound::Included(&[0x00][..]),
-            Bound::Included(&[0xFF][..]),
-        ))
+        .scan((Bound::Included(&[0x00][..]), Bound::Included(&[0xFF][..])))
         .filter(|(k, _)| k.len() == 1)
         .map(|(k, _)| k[0])
         .collect();
@@ -270,31 +282,45 @@ fn test_adversarial_inverted_and_degenerate_ranges() {
     let mid = b"beta".as_slice();
 
     // Inverted [Included(high), Included(low)]
-    let count = memtable.scan((Bound::Included(high), Bound::Included(low))).count();
+    let count = memtable
+        .scan((Bound::Included(high), Bound::Included(low)))
+        .count();
     assert_eq!(count, 0);
 
     // Inverted [Included(high), Excluded(low)]
-    let count = memtable.scan((Bound::Included(high), Bound::Excluded(low))).count();
+    let count = memtable
+        .scan((Bound::Included(high), Bound::Excluded(low)))
+        .count();
     assert_eq!(count, 0);
 
     // Inverted [Excluded(high), Included(low)]
-    let count = memtable.scan((Bound::Excluded(high), Bound::Included(low))).count();
+    let count = memtable
+        .scan((Bound::Excluded(high), Bound::Included(low)))
+        .count();
     assert_eq!(count, 0);
 
     // Inverted [Excluded(high), Excluded(low)]
-    let count = memtable.scan((Bound::Excluded(high), Bound::Excluded(low))).count();
+    let count = memtable
+        .scan((Bound::Excluded(high), Bound::Excluded(low)))
+        .count();
     assert_eq!(count, 0);
 
     // Degenerate [Included(mid), Excluded(mid)] (empty set [mid, mid))
-    let count = memtable.scan((Bound::Included(mid), Bound::Excluded(mid))).count();
+    let count = memtable
+        .scan((Bound::Included(mid), Bound::Excluded(mid)))
+        .count();
     assert_eq!(count, 0);
 
     // Degenerate [Excluded(mid), Included(mid)] (empty set (mid, mid])
-    let count = memtable.scan((Bound::Excluded(mid), Bound::Included(mid))).count();
+    let count = memtable
+        .scan((Bound::Excluded(mid), Bound::Included(mid)))
+        .count();
     assert_eq!(count, 0);
 
     // Degenerate [Excluded(mid), Excluded(mid)] (empty set (mid, mid))
-    let count = memtable.scan((Bound::Excluded(mid), Bound::Excluded(mid))).count();
+    let count = memtable
+        .scan((Bound::Excluded(mid), Bound::Excluded(mid)))
+        .count();
     assert_eq!(count, 0);
 
     // Valid singleton [Included(mid), Included(mid)]
@@ -410,8 +436,13 @@ fn test_adversarial_tombstone_cycles() {
     assert_eq!(memtable.len(), 1);
 
     // Cycle 4: Resurrect with longer value
-    memtable.put(key.clone(), b"val_resurrected_longer".to_vec()).unwrap();
-    assert_eq!(memtable.get(&key), Some(b"val_resurrected_longer".as_slice()));
+    memtable
+        .put(key.clone(), b"val_resurrected_longer".to_vec())
+        .unwrap();
+    assert_eq!(
+        memtable.get(&key),
+        Some(b"val_resurrected_longer".as_slice())
+    );
     assert_eq!(memtable.scan(..).count(), 1);
 
     // Cycle 5: Overwrite resurrected value with shorter value
@@ -440,12 +471,16 @@ fn test_adversarial_sequence_monotonicity() {
     assert_eq!(memtable.next_seq(), 3);
 
     // Put with explicit sequence jump forward (e.g., WAL replay seq 100)
-    memtable.put_with_seq(b"k2".to_vec(), b"v2".to_vec(), 100).unwrap();
+    memtable
+        .put_with_seq(b"k2".to_vec(), b"v2".to_vec(), 100)
+        .unwrap();
     assert_eq!(memtable.get_entry(b"k2").unwrap().seq(), 100);
     assert_eq!(memtable.next_seq(), 101);
 
     // Put with explicit sequence behind next_seq (e.g. out-of-order historical replay)
-    memtable.put_with_seq(b"k3".to_vec(), b"v3".to_vec(), 50).unwrap();
+    memtable
+        .put_with_seq(b"k3".to_vec(), b"v3".to_vec(), 50)
+        .unwrap();
     assert_eq!(memtable.get_entry(b"k3").unwrap().seq(), 50);
     // next_seq should NOT regress
     assert_eq!(memtable.next_seq(), 101);
@@ -518,5 +553,3 @@ fn test_sync_directory_export() {
     assert!(stratum_lsm::sync_directory(&temp_dir).is_ok());
     assert!(stratum_lsm::safety::sync_directory(&temp_dir).is_ok());
 }
-
-

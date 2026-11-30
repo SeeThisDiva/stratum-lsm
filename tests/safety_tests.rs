@@ -12,7 +12,12 @@ static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
 fn unique_test_dir(name: &str) -> PathBuf {
     let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_test_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_test_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     p
 }
 
@@ -102,7 +107,10 @@ fn test_scratch_dir_path_traversal_rejected() {
         let res = scratch.resolve_and_validate(case);
         match res {
             Err(SafetyError::PathTraversalDetected(_)) => {}
-            other => panic!("Expected PathTraversalDetected for '{}', got {:?}", case, other),
+            other => panic!(
+                "Expected PathTraversalDetected for '{}', got {:?}",
+                case, other
+            ),
         }
     }
 
@@ -124,7 +132,10 @@ fn test_scratch_dir_absolute_path_rejected() {
         let res = scratch.resolve_and_validate(case);
         match res {
             Err(SafetyError::AbsolutePathRejected(_)) => {}
-            other => panic!("Expected AbsolutePathRejected for '{}', got {:?}", case, other),
+            other => panic!(
+                "Expected AbsolutePathRejected for '{}', got {:?}",
+                case, other
+            ),
         }
     }
 
@@ -198,7 +209,8 @@ fn test_scratch_dir_quota_enforcement() {
     let mut f1 = tiny_scratch
         .create_child_file("file1.dat")
         .expect("first file under quota");
-    f1.write_all(b"12345678901234567890").expect("write 20 bytes");
+    f1.write_all(b"12345678901234567890")
+        .expect("write 20 bytes");
     drop(f1);
 
     // Now total size is ~44 bytes (24 sentinel + 20 file1), exceeding 40 bytes quota

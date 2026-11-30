@@ -102,7 +102,7 @@ The Rust standard library provides two synchronization methods on `std::fs::File
 - **`sync_data(&self)` (`fdatasync`)**: Synchronizes file data and only those metadata attributes required to retrieve the data later (such as block pointer extents and file size). If data is written into previously allocated blocks or pre-allocated space without altering the file size, `sync_data` can bypass the journal commit, substantially reducing I/O latency.
 
 **Contract Policy:**
-Per `AGENT_GUIDE.md` §5, the storage engine must strictly utilize `sync_all` during initial development and correctness verification. Only after all durability fuzzers and crash-restart cycles pass cleanly will `sync_data` be evaluated as a performance optimization.
+Per the durability specification, the storage engine must strictly utilize `sync_all` during initial development and correctness verification. Only after all durability fuzzers and crash-restart cycles pass cleanly will `sync_data` be evaluated as a performance optimization.
 
 ### 3.5 WSL2 Virtualization Considerations
 In WSL2, the Linux kernel runs as a lightweight Hyper-V virtual machine. 
@@ -196,7 +196,7 @@ The storage engine's durability model explicitly defines which categories of fai
 During specification mining and infrastructure evaluation, four critical areas were identified that warrant discussion and concrete engineering adjustments:
 
 ### 6.1 Host Execution Environment & WSL2 Availability
-- **Observation:** `AGENT_GUIDE.md` §5 specifies:
+- **Observation:** the durability specification specifies:
   > *"Target OS for the durability contract: Linux (develop in WSL2 on the ext4 filesystem, not under `/mnt/c`). Windows is untested and unsupported; say so in the README."*
 - **Host Finding:** Probing the current execution host via `wsl --status` and `wsl -l -v` confirmed:
   > `The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.`
@@ -238,7 +238,7 @@ During specification mining and infrastructure evaluation, four critical areas w
   This ensures that when compiled and run on Linux WSL2 ext4, full directory persistence is enforced, while cross-platform developer runs on Windows do not crash.
 
 ### 6.3 Key and Value Size Limit Error Handling
-- **Observation:** `AGENT_GUIDE.md` §5 sets default limits:
+- **Observation:** the durability specification sets default limits:
   - Key limit: up to 1 KiB (1,024 bytes)
   - Value limit: up to 1 MiB (1,048,576 bytes)
 - **Design Decision:**
@@ -256,7 +256,7 @@ During specification mining and infrastructure evaluation, four critical areas w
   If an oversized key or value is passed, the engine returns the appropriate error immediately without altering Memtable state or writing any WAL bytes.
 
 ### 6.4 Public Range Scan vs Internal Compaction Iteration
-- **Observation:** `AGENT_GUIDE.md` §7 and `ORIGINAL_REQUEST.md` R2 require range `scan` to return sorted, duplicate-free key-value pairs with tombstones filtered out. However, Phase 2/3 memtable flushes and compaction must preserve tombstones and sequence numbers to propagate deletions to disk.
+- **Observation:** the durability specification and `ORIGINAL_REQUEST.md` R2 require range `scan` to return sorted, duplicate-free key-value pairs with tombstones filtered out. However, Phase 2/3 memtable flushes and compaction must preserve tombstones and sequence numbers to propagate deletions to disk.
 - **Engineering Adjustment:**
   The `Memtable` provides two distinct iterator interfaces:
   1. `scan<R>(&self, range: R) -> impl DoubleEndedIterator<Item = (&[u8], &[u8])>`:

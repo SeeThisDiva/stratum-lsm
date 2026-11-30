@@ -363,9 +363,7 @@ enum PendingDirOp {
 impl PendingDirOp {
     fn touches_dir(&self, dir_id: InodeId) -> bool {
         match self {
-            Self::Create { parent_id, .. } | Self::Unlink { parent_id, .. } => {
-                *parent_id == dir_id
-            }
+            Self::Create { parent_id, .. } | Self::Unlink { parent_id, .. } => *parent_id == dir_id,
             Self::Rename {
                 from_parent_id,
                 to_parent_id,
@@ -441,7 +439,10 @@ impl SimFsState {
                 "cannot operate on virtual root directory",
             ));
         }
-        let (parent_segs, name) = (&segments[..segments.len() - 1], &segments[segments.len() - 1]);
+        let (parent_segs, name) = (
+            &segments[..segments.len() - 1],
+            &segments[segments.len() - 1],
+        );
         let parent_id = self
             .resolve_live(parent_segs)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "parent directory not found"))?;
@@ -464,9 +465,7 @@ impl SimFsState {
         {
             return true;
         }
-        if self.omit_sync.omit_manifest_sync
-            && (name == "MANIFEST" || name == "MANIFEST.tmp")
-        {
+        if self.omit_sync.omit_manifest_sync && (name == "MANIFEST" || name == "MANIFEST.tmp") {
             return true;
         }
         false
@@ -631,8 +630,7 @@ impl SimFs {
                         _ => false,
                     };
                     if can_move {
-                        if let Some(SimInode::Dir(from_dir)) =
-                            state.inodes.get_mut(&from_parent_id)
+                        if let Some(SimInode::Dir(from_dir)) = state.inodes.get_mut(&from_parent_id)
                         {
                             from_dir.live_children.remove(&from_name);
                         }
@@ -672,84 +670,84 @@ impl SimFs {
                 let d_len = file.durable_bytes.len();
                 let p_len = file.pending_bytes.len();
 
-                let crashed_bytes = if !file.truncated
-                    && file.dirty_from_offset >= d_len
-                    && p_len >= d_len
-                {
-                    // Append/extend path: durable_bytes[0..d_len] are 100% intact.
-                    let extra = p_len - d_len;
-                    let keep_extra = if extra == 0 {
-                        0
-                    } else {
-                        (rng.next_u64() as usize) % (extra + 1)
-                    };
-                    let mut out = Vec::with_capacity(d_len + keep_extra + 8);
-                    out.extend_from_slice(&file.durable_bytes);
-                    out.extend_from_slice(&file.pending_bytes[d_len..d_len + keep_extra]);
-
-                    // Inject torn/garbage bytes in the unsynced tail ~25% of the time when extra > 0
-                    if extra > 0 && (rng.next_u64() & 3) == 0 {
-                        if keep_extra > 0 && (rng.next_u64() & 1) == 0 {
-                            let corrupt_pos = d_len + ((rng.next_u64() as usize) % keep_extra);
-                            out[corrupt_pos] ^= ((rng.next_u64() as u8) & 0x7F).max(1);
-                        } else {
-                            let garbage_len = 1 + ((rng.next_u64() as usize) % 8);
-                            for _ in 0..garbage_len {
-                                out.push((rng.next_u64() & 0xFF) as u8);
-                            }
-                        }
-                    }
-
-                    report.pending_bytes_discarded += extra.saturating_sub(keep_extra) as u64;
-                    out
-                } else if !file.truncated && p_len >= d_len {
-                    // In-place overwrite without truncation: durable tail past dirty_end_offset stays intact.
-                    let extra = p_len - d_len;
-                    if (rng.next_u64() & 1) == 0 {
-                        report.pending_bytes_discarded +=
-                            (file.dirty_end_offset.saturating_sub(file.dirty_from_offset) + extra)
-                                as u64;
-                        file.durable_bytes.clone()
-                    } else {
+                let crashed_bytes =
+                    if !file.truncated && file.dirty_from_offset >= d_len && p_len >= d_len {
+                        // Append/extend path: durable_bytes[0..d_len] are 100% intact.
+                        let extra = p_len - d_len;
                         let keep_extra = if extra == 0 {
                             0
                         } else {
                             (rng.next_u64() as usize) % (extra + 1)
                         };
-                        let mut out = Vec::with_capacity(d_len + keep_extra);
+                        let mut out = Vec::with_capacity(d_len + keep_extra + 8);
                         out.extend_from_slice(&file.durable_bytes);
                         out.extend_from_slice(&file.pending_bytes[d_len..d_len + keep_extra]);
-                        let start = file.dirty_from_offset.min(out.len());
-                        let end = file.dirty_end_offset.min(out.len());
-                        if end > start {
-                            let span = end - start;
-                            let apply = 1 + ((rng.next_u64() as usize) % span);
-                            let split = start + apply;
-                            out[start..split].copy_from_slice(&file.pending_bytes[start..split]);
-                            report.pending_bytes_discarded +=
-                                (span - apply + extra.saturating_sub(keep_extra)) as u64;
-                        } else {
-                            report.pending_bytes_discarded += extra.saturating_sub(keep_extra) as u64;
+
+                        // Inject torn/garbage bytes in the unsynced tail ~25% of the time when extra > 0
+                        if extra > 0 && (rng.next_u64() & 3) == 0 {
+                            if keep_extra > 0 && (rng.next_u64() & 1) == 0 {
+                                let corrupt_pos = d_len + ((rng.next_u64() as usize) % keep_extra);
+                                out[corrupt_pos] ^= ((rng.next_u64() as u8) & 0x7F).max(1);
+                            } else {
+                                let garbage_len = 1 + ((rng.next_u64() as usize) % 8);
+                                for _ in 0..garbage_len {
+                                    out.push((rng.next_u64() & 0xFF) as u8);
+                                }
+                            }
                         }
+
+                        report.pending_bytes_discarded += extra.saturating_sub(keep_extra) as u64;
                         out
-                    }
-                } else {
-                    // Unsynced truncation or shrink before d_len
-                    report.pending_bytes_discarded += p_len.abs_diff(d_len) as u64;
-                    if (rng.next_u64() & 1) == 0 {
-                        file.durable_bytes.clone()
-                    } else {
-                        let start = file.dirty_from_offset.min(p_len);
-                        let span = p_len.saturating_sub(start);
-                        let keep = start
-                            + if span == 0 {
+                    } else if !file.truncated && p_len >= d_len {
+                        // In-place overwrite without truncation: durable tail past dirty_end_offset stays intact.
+                        let extra = p_len - d_len;
+                        if (rng.next_u64() & 1) == 0 {
+                            report.pending_bytes_discarded +=
+                                (file.dirty_end_offset.saturating_sub(file.dirty_from_offset)
+                                    + extra) as u64;
+                            file.durable_bytes.clone()
+                        } else {
+                            let keep_extra = if extra == 0 {
                                 0
                             } else {
-                                (rng.next_u64() as usize) % (span + 1)
+                                (rng.next_u64() as usize) % (extra + 1)
                             };
-                        file.pending_bytes[..keep].to_vec()
-                    }
-                };
+                            let mut out = Vec::with_capacity(d_len + keep_extra);
+                            out.extend_from_slice(&file.durable_bytes);
+                            out.extend_from_slice(&file.pending_bytes[d_len..d_len + keep_extra]);
+                            let start = file.dirty_from_offset.min(out.len());
+                            let end = file.dirty_end_offset.min(out.len());
+                            if end > start {
+                                let span = end - start;
+                                let apply = 1 + ((rng.next_u64() as usize) % span);
+                                let split = start + apply;
+                                out[start..split]
+                                    .copy_from_slice(&file.pending_bytes[start..split]);
+                                report.pending_bytes_discarded +=
+                                    (span - apply + extra.saturating_sub(keep_extra)) as u64;
+                            } else {
+                                report.pending_bytes_discarded +=
+                                    extra.saturating_sub(keep_extra) as u64;
+                            }
+                            out
+                        }
+                    } else {
+                        // Unsynced truncation or shrink before d_len
+                        report.pending_bytes_discarded += p_len.abs_diff(d_len) as u64;
+                        if (rng.next_u64() & 1) == 0 {
+                            file.durable_bytes.clone()
+                        } else {
+                            let start = file.dirty_from_offset.min(p_len);
+                            let span = p_len.saturating_sub(start);
+                            let keep = start
+                                + if span == 0 {
+                                    0
+                                } else {
+                                    (rng.next_u64() as usize) % (span + 1)
+                                };
+                            file.pending_bytes[..keep].to_vec()
+                        }
+                    };
 
                 file.durable_bytes = crashed_bytes.clone();
                 file.pending_bytes = crashed_bytes;
@@ -880,7 +878,9 @@ impl Fs for SimFs {
         let (segments, _) = Self::normalize_path(path);
         let state = self.state.lock().unwrap();
         matches!(
-            state.resolve_live(&segments).and_then(|id| state.inodes.get(&id)),
+            state
+                .resolve_live(&segments)
+                .and_then(|id| state.inodes.get(&id)),
             Some(SimInode::File(_))
         )
     }
@@ -889,7 +889,9 @@ impl Fs for SimFs {
         let (segments, _) = Self::normalize_path(path);
         let state = self.state.lock().unwrap();
         matches!(
-            state.resolve_live(&segments).and_then(|id| state.inodes.get(&id)),
+            state
+                .resolve_live(&segments)
+                .and_then(|id| state.inodes.get(&id)),
             Some(SimInode::Dir(_))
         )
     }
@@ -1053,12 +1055,17 @@ impl Fs for SimFs {
         let (to_parent_id, to_name) = state.resolve_parent_live(&to_segs)?;
 
         let moved_id = match state.inodes.get(&from_parent_id) {
-            Some(SimInode::Dir(d)) => d
-                .live_children
-                .get(&from_name)
-                .copied()
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "rename source not found"))?,
-            _ => return Err(io::Error::new(io::ErrorKind::NotFound, "source parent missing")),
+            Some(SimInode::Dir(d)) => {
+                d.live_children.get(&from_name).copied().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::NotFound, "rename source not found")
+                })?
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "source parent missing",
+                ))
+            }
         };
 
         if from_parent_id == to_parent_id && from_name == to_name {
@@ -1142,7 +1149,9 @@ impl Fs for SimFs {
         if let Some(SimInode::Dir(d)) = state.inodes.get_mut(&parent_id) {
             d.live_children.remove(&name);
         }
-        state.unsynced_dir_ops.push(PendingDirOp::Unlink { parent_id, name });
+        state
+            .unsynced_dir_ops
+            .push(PendingDirOp::Unlink { parent_id, name });
         Ok(())
     }
 
@@ -1162,7 +1171,9 @@ impl Fs for SimFs {
         if let Some(SimInode::Dir(d)) = state.inodes.get_mut(&parent_id) {
             d.live_children.remove(&name);
         }
-        state.unsynced_dir_ops.push(PendingDirOp::Unlink { parent_id, name });
+        state
+            .unsynced_dir_ops
+            .push(PendingDirOp::Unlink { parent_id, name });
         Ok(())
     }
 
@@ -1407,7 +1418,7 @@ impl FsFile for SimFsFile {
 
 /// Cumulative I/O and barrier telemetry recorded by [`CountingFs`].
 ///
-/// Enables direct `AGENT_GUIDE.md` §3 Rule 7 checks verifying that `sync_all` /
+/// Enables direct the durability specification fsync barrier checks verifying that `sync_all` /
 /// `sync_data` calls occur on storage writes as well as computing byte-level
 /// Write Amplification Factor (WAF).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

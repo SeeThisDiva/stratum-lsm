@@ -167,12 +167,9 @@ fn verify_worker_scan_sorted(engine: &LsmEngine) -> Result<(), String> {
 fn run_worker(cfg: &WorkerConfig) -> Result<(), String> {
     let scratch = ScratchDir::open(&cfg.scratch_path)
         .map_err(|e| format!("ScratchDir::open failed: {}", e))?;
-    let mut engine = LsmEngine::open_with_flush_threshold(
-        scratch,
-        cfg.sync_mode,
-        cfg.flush_threshold,
-    )
-    .map_err(|e| format!("LsmEngine::open failed: {}", e))?;
+    let mut engine =
+        LsmEngine::open_with_flush_threshold(scratch, cfg.sync_mode, cfg.flush_threshold)
+            .map_err(|e| format!("LsmEngine::open failed: {}", e))?;
 
     engine.set_compaction_options(
         CompactionOptions::default()
@@ -276,7 +273,7 @@ fn run_worker(cfg: &WorkerConfig) -> Result<(), String> {
             verify_worker_scan_sorted(&engine)?;
         }
 
-        if op_id.is_multiple_of(8) {
+        if op_id % (8) == 0 {
             let l0_len = engine.manifest().levels.first().map_or(0, |l| l.len());
             if l0_len >= cfg.l0_trigger {
                 let _ = engine
@@ -285,7 +282,7 @@ fn run_worker(cfg: &WorkerConfig) -> Result<(), String> {
             }
         }
 
-        if op_id.is_multiple_of(12) {
+        if op_id % (12) == 0 {
             verify_worker_scan_sorted(&engine)?;
         }
     }

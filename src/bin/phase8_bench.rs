@@ -1,6 +1,6 @@
-//! Phase 8 Benchmark Suite (`AGENT_GUIDE.md` §9) for `stratum-lsm`.
+//! Phase 8 Benchmark Suite  for `stratum-lsm`.
 //!
-//! Measures Sync (`SyncAll` & `SyncData` with Rule 7 verified `fsync` counts),
+//! Measures Sync (`SyncAll` & `SyncData` with fsync barrier verified `fsync` counts),
 //! Buffered (`None`), point reads (hits & Bloom-filtered misses), 100-key range scans,
 //! quiescent vs. active-compaction tail latencies (`p50`/`p90`/`p99`/`p99.9`),
 //! and Space/Write Amplification (`SAF`/`WAF`), using strictly the Rust standard library.
@@ -295,7 +295,7 @@ fn run_sync_write_bench(
         WalSyncPolicy::SyncAll => {
             if io.sync_all_calls < ops as u64 {
                 return Err(format!(
-                    "Rule 7 violation in {}: sync_all_calls ({}) < ops ({})",
+                    "fsync barrier violation in {}: sync_all_calls ({}) < ops ({})",
                     name, io.sync_all_calls, ops
                 ));
             }
@@ -303,7 +303,7 @@ fn run_sync_write_bench(
         WalSyncPolicy::SyncData => {
             if io.sync_data_calls < ops as u64 {
                 return Err(format!(
-                    "Rule 7 violation in {}: sync_data_calls ({}) < ops ({})",
+                    "fsync barrier violation in {}: sync_data_calls ({}) < ops ({})",
                     name, io.sync_data_calls, ops
                 ));
             }
@@ -354,12 +354,9 @@ fn run_buffered_write_bench(
         pairs.push((format_key(k_idx), make_value(&mut rng, VALUE_LEN)));
     }
 
-    let mut engine = LsmEngine::open_with_sync_policy(
-        scratch.clone(),
-        WalSyncPolicy::None,
-        4 * 1024 * 1024,
-    )
-    .map_err(|e| format!("open failed: {}", e))?;
+    let mut engine =
+        LsmEngine::open_with_sync_policy(scratch.clone(), WalSyncPolicy::None, 4 * 1024 * 1024)
+            .map_err(|e| format!("open failed: {}", e))?;
     counting.reset();
 
     let mut lats = Vec::with_capacity(ops);
@@ -411,8 +408,9 @@ fn run_read_and_scan_suite(
     let (dir, scratch, counting) = new_scratch_with_counting("read_scan_suite")?;
     let mut rng = XorShift64::new(BENCH_SEED ^ 0x2222);
 
-    let mut engine = LsmEngine::open_with_sync_policy(scratch.clone(), WalSyncPolicy::None, 512 * 1024)
-        .map_err(|e| format!("open failed: {}", e))?;
+    let mut engine =
+        LsmEngine::open_with_sync_policy(scratch.clone(), WalSyncPolicy::None, 512 * 1024)
+            .map_err(|e| format!("open failed: {}", e))?;
     engine.set_compaction_options(
         CompactionOptions::default()
             .l0_trigger_files(4)
@@ -470,7 +468,9 @@ fn run_read_and_scan_suite(
     let t_hit = Instant::now();
     for k in &hit_keys {
         let t0 = Instant::now();
-        let val = engine.get(k).map_err(|e| format!("get hit failed: {}", e))?;
+        let val = engine
+            .get(k)
+            .map_err(|e| format!("get hit failed: {}", e))?;
         if val.is_none() {
             return Err("Missing expected key during hit benchmark".to_string());
         }
@@ -596,9 +596,12 @@ fn run_compaction_latency_suite(
                 make_value(&mut rng, VALUE_LEN),
             ));
         }
-        let mut engine =
-            LsmEngine::open_with_sync_policy(scratch.clone(), WalSyncPolicy::None, 16 * 1024 * 1024)
-                .map_err(|e| format!("open failed: {}", e))?;
+        let mut engine = LsmEngine::open_with_sync_policy(
+            scratch.clone(),
+            WalSyncPolicy::None,
+            16 * 1024 * 1024,
+        )
+        .map_err(|e| format!("open failed: {}", e))?;
         counting.reset();
 
         let mut lats = Vec::with_capacity(quiescent_ops);
@@ -712,9 +715,12 @@ fn run_compaction_latency_suite(
     // 4b: Concurrent point reads DURING active background compaction vs. QUIESCENT
     {
         let (dir, scratch, counting) = new_scratch_with_counting("read_under_compaction")?;
-        let mut engine =
-            LsmEngine::open_with_sync_policy(scratch.clone(), WalSyncPolicy::None, 16 * 1024 * 1024)
-                .map_err(|e| format!("open failed: {}", e))?;
+        let mut engine = LsmEngine::open_with_sync_policy(
+            scratch.clone(),
+            WalSyncPolicy::None,
+            16 * 1024 * 1024,
+        )
+        .map_err(|e| format!("open failed: {}", e))?;
         engine.set_compaction_options(
             CompactionOptions::default()
                 .l0_trigger_files(4)
@@ -889,8 +895,7 @@ fn run_amplification_lifecycle(num_keys: usize) -> Result<Vec<WorkloadResult>, S
             ops: total_ops,
             elapsed_secs: write_elapsed,
             ops_per_sec: total_ops as f64 / write_elapsed.max(1e-9),
-            mib_per_sec: (total_user_logical as f64 / (1024.0 * 1024.0))
-                / write_elapsed.max(1e-9),
+            mib_per_sec: (total_user_logical as f64 / (1024.0 * 1024.0)) / write_elapsed.max(1e-9),
             latencies: LatencyStats {
                 sample_count: 1,
                 avg_us: Duration::from_secs_f64(write_elapsed).as_micros() as f64,
@@ -962,7 +967,12 @@ fn main() {
 
     let mut all_results: Vec<WorkloadResult> = Vec::new();
     let steps = vec![
-        run_sync_write_bench("stratum_sync_all", "sync_all", WalSyncPolicy::SyncAll, sync_ops),
+        run_sync_write_bench(
+            "stratum_sync_all",
+            "sync_all",
+            WalSyncPolicy::SyncAll,
+            sync_ops,
+        ),
         run_sync_write_bench(
             "stratum_sync_data",
             "sync_data",

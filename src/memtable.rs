@@ -210,10 +210,12 @@ impl Memtable {
             });
         }
 
-        let next_after = seq.checked_add(1).ok_or_else(|| StorageError::InvalidRecord {
-            offset: 0,
-            reason: "Sequence number overflow: seq == u64::MAX".to_string(),
-        })?;
+        let next_after = seq
+            .checked_add(1)
+            .ok_or_else(|| StorageError::InvalidRecord {
+                offset: 0,
+                reason: "Sequence number overflow: seq == u64::MAX".to_string(),
+            })?;
         if next_after > self.next_seq {
             self.next_seq = next_after;
         }
@@ -270,10 +272,12 @@ impl Memtable {
             });
         }
 
-        let next_after = seq.checked_add(1).ok_or_else(|| StorageError::InvalidRecord {
-            offset: 0,
-            reason: "Sequence number overflow: seq == u64::MAX".to_string(),
-        })?;
+        let next_after = seq
+            .checked_add(1)
+            .ok_or_else(|| StorageError::InvalidRecord {
+                offset: 0,
+                reason: "Sequence number overflow: seq == u64::MAX".to_string(),
+            })?;
         if next_after > self.next_seq {
             self.next_seq = next_after;
         }
@@ -344,9 +348,7 @@ impl Memtable {
     /// Exposes an iterator over all raw entries (including tombstones) in lexicographical order.
     ///
     /// Used by SSTable writers during memtable flushes.
-    pub fn iter_entries(
-        &self,
-    ) -> impl DoubleEndedIterator<Item = (&[u8], &MemtableEntry)> {
+    pub fn iter_entries(&self) -> impl DoubleEndedIterator<Item = (&[u8], &MemtableEntry)> {
         self.map.iter().map(|(k, e)| (k.as_slice(), e))
     }
 }

@@ -1,6 +1,6 @@
 //! Immutable on-disk Sorted String Table (SSTable) writer, reader, and block index.
 //!
-//! Enforces the durability and format rules in `AGENT_GUIDE.md` §5–§7 and `docs/DURABILITY.md` §4:
+//! Enforces the durability and format rules in the durability specification–§7 and `docs/DURABILITY.md` §4:
 //! - Safe file replacement pattern on flush: write `<id>.sst.tmp` -> `sync_all()` -> `rename` to `<id>.sst` -> `sync_directory()`.
 //! - Data blocks (~4 KiB target size) with per-block Castagnoli CRC32C checksums.
 //! - Bloom filter block with CRC32C checksum (extensible for Phase 6).
@@ -10,7 +10,7 @@
 #![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
-use std::io::{SeekFrom};
+use std::io::SeekFrom;
 use std::ops::{Bound, RangeBounds};
 use std::path::{Path, PathBuf};
 
@@ -137,7 +137,10 @@ impl SstableFooter {
     }
 
     /// Decodes and validates a 64-byte footer buffer.
-    pub fn decode(buf: &[u8; SSTABLE_FOOTER_SIZE], footer_offset: u64) -> Result<Self, StorageError> {
+    pub fn decode(
+        buf: &[u8; SSTABLE_FOOTER_SIZE],
+        footer_offset: u64,
+    ) -> Result<Self, StorageError> {
         let magic = u32::from_le_bytes(buf[60..64].try_into().expect("4 bytes"));
         if magic != SSTABLE_MAGIC {
             return Err(StorageError::SstableCorrupted {
@@ -214,10 +217,7 @@ impl SstableWriter {
         I: IntoIterator<Item = (&'a [u8], &'a MemtableEntry)>,
     {
         let collected: Vec<(&'a [u8], &'a MemtableEntry)> = entries.into_iter().collect();
-        let bloom = BloomFilter::from_keys(
-            collected.iter().map(|(k, _)| *k),
-            bits_per_key,
-        );
+        let bloom = BloomFilter::from_keys(collected.iter().map(|(k, _)| *k), bits_per_key);
         let bloom_bytes = bloom.encode();
         Self::write_from_entries(
             collected,
@@ -335,11 +335,8 @@ impl SstableWriter {
             if block_entry_count > 0
                 && (block_buf.len() + entry_encoded_len + BLOCK_TRAILER_SIZE > block_size)
             {
-                let written_len = Self::flush_data_block(
-                    &mut *file,
-                    &mut block_buf,
-                    block_entry_count,
-                )?;
+                let written_len =
+                    Self::flush_data_block(&mut *file, &mut block_buf, block_entry_count)?;
                 index_entries.push(BlockIndexEntry {
                     first_key: block_first_key.take().expect("first_key present"),
                     last_key: block_last_key.take().expect("last_key present"),
@@ -979,18 +976,14 @@ impl SstableReader {
             }
             let seq = u64::from_le_bytes(raw[cursor..cursor + 8].try_into().expect("8 bytes"));
             let kind_byte = raw[cursor + 8];
-            let klen =
-                u32::from_le_bytes(raw[cursor + 9..cursor + 13].try_into().expect("4 bytes"))
-                    as usize;
+            let klen = u32::from_le_bytes(raw[cursor + 9..cursor + 13].try_into().expect("4 bytes"))
+                as usize;
             let vlen =
                 u32::from_le_bytes(raw[cursor + 13..cursor + 17].try_into().expect("4 bytes"))
                     as usize;
             cursor += SST_ENTRY_HEADER_SIZE;
 
-            if klen > MAX_KEY_SIZE
-                || vlen > MAX_VALUE_SIZE
-                || cursor + klen + vlen > count_pos
-            {
+            if klen > MAX_KEY_SIZE || vlen > MAX_VALUE_SIZE || cursor + klen + vlen > count_pos {
                 return Err(StorageError::SstableCorrupted {
                     offset: block_offset + cursor as u64,
                     reason: "Invalid or truncated entry payload in data block".to_string(),

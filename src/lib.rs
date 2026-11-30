@@ -1,4 +1,4 @@
-//! # stratum-lsm: LSM-tree Storage Engine (Phase 8)
+//! # stratum-lsm: LSM-tree Storage Engine
 //!
 //! An LSM-tree key-value storage engine built from scratch using only the Rust standard library.
 //! Enforces `#![forbid(unsafe_code)]` across the entire crate.

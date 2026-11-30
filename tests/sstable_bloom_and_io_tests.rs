@@ -31,7 +31,12 @@ static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1);
 fn unique_scratch(name: &str) -> (PathBuf, ScratchDir) {
     let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
     let mut p = std::env::temp_dir();
-    p.push(format!("stratum_bloom_io_test_{}_{}_{}", name, std::process::id(), id));
+    p.push(format!(
+        "stratum_bloom_io_test_{}_{}_{}",
+        name,
+        std::process::id(),
+        id
+    ));
     let _ = fs::remove_dir_all(&p);
     let scratch = ScratchDir::create(&p).expect("scratch creation must succeed");
     (p, scratch)
@@ -74,8 +79,8 @@ fn test_flushed_and_compacted_sstables_contain_bloom_filter() {
     assert!(!compaction.output_tables.is_empty());
 
     let l1_table_id = compaction.output_tables[0];
-    let reader_l1 = SstableReader::open(sst_file_name(l1_table_id), engine.scratch())
-        .expect("open L1 reader");
+    let reader_l1 =
+        SstableReader::open(sst_file_name(l1_table_id), engine.scratch()).expect("open L1 reader");
     assert!(reader_l1.bloom_filter().is_some());
     let bf_l1 = reader_l1.bloom_filter().unwrap();
     assert_eq!(bf_l1.num_hashes(), 7);
@@ -113,7 +118,8 @@ fn test_tombstone_in_bloom_filter_correctness() {
     assert_eq!(l0_meta2.level, 0);
 
     // Verify L0 SSTable's Bloom filter returns may_contain(b"account_42") == true
-    let l0_reader = SstableReader::open(sst_file_name(l0_meta2.table_id), engine.scratch()).unwrap();
+    let l0_reader =
+        SstableReader::open(sst_file_name(l0_meta2.table_id), engine.scratch()).unwrap();
     assert!(l0_reader.bloom_filter().is_some());
     assert!(
         l0_reader.may_contain(b"account_42"),
@@ -297,7 +303,7 @@ fn test_read_io_saved_and_empirical_fpr_benchmark() {
         bytes_saved,
         bytes_saved as f64 / (1024.0 * 1024.0),
         bytes_reduction * 100.0,
-    );
+);
 
     // 3. Verify zero false negatives: all 4,000 existing keys must return Some(...)
     for key in &all_inserted_keys {
@@ -323,18 +329,27 @@ fn test_corrupted_bloom_block_detection() {
         engine.put(key, val).unwrap();
     }
     let meta = engine.flush().unwrap().unwrap();
-    let sst_path = engine.scratch().resolve_and_validate(sst_file_name(meta.table_id)).unwrap();
+    let sst_path = engine
+        .scratch()
+        .resolve_and_validate(sst_file_name(meta.table_id))
+        .unwrap();
 
     // Read footer to find bloom offset and length
-    let mut file = OpenOptions::new().read(true).write(true).open(&sst_path).unwrap();
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&sst_path)
+        .unwrap();
     let file_len = file.metadata().unwrap().len();
-    file.seek(SeekFrom::Start(file_len - SSTABLE_FOOTER_SIZE as u64)).unwrap();
+    file.seek(SeekFrom::Start(file_len - SSTABLE_FOOTER_SIZE as u64))
+        .unwrap();
     let mut footer_buf = [0u8; SSTABLE_FOOTER_SIZE];
     file.read_exact(&mut footer_buf).unwrap();
     let footer = stratum_lsm::sstable::SstableFooter::decode(
         &footer_buf,
         file_len - SSTABLE_FOOTER_SIZE as u64,
-    ).unwrap();
+    )
+    .unwrap();
 
     // 1. Corrupt the Bloom block CRC32C (last 4 bytes of bloom section)
     let crc_offset = footer.bloom_offset + footer.bloom_len - 4;
@@ -351,7 +366,10 @@ fn test_corrupted_bloom_block_detection() {
         StorageError::CrcMismatch { offset, .. } => {
             assert_eq!(offset, crc_offset);
         }
-        other => panic!("Expected CrcMismatch for corrupted bloom CRC, got {:?}", other),
+        other => panic!(
+            "Expected CrcMismatch for corrupted bloom CRC, got {:?}",
+            other
+        ),
     }
 
     // Restore valid CRC
@@ -387,7 +405,10 @@ fn test_corrupted_bloom_block_detection() {
                 reason
             );
         }
-        other => panic!("Expected SstableCorrupted for bad Bloom version, got {:?}", other),
+        other => panic!(
+            "Expected SstableCorrupted for bad Bloom version, got {:?}",
+            other
+        ),
     }
 
     // 3. Corrupt num_hashes to 0
@@ -408,7 +429,10 @@ fn test_corrupted_bloom_block_detection() {
                 reason
             );
         }
-        other => panic!("Expected SstableCorrupted for num_hashes=0, got {:?}", other),
+        other => panic!(
+            "Expected SstableCorrupted for num_hashes=0, got {:?}",
+            other
+        ),
     }
 
     let _ = fs::remove_dir_all(dir);

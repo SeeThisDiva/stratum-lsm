@@ -224,7 +224,9 @@ fn test_adversarial_wal_multi_segment_oracle_fuzz() {
 
         let key = key_pool[rng.next_usize(key_pool.len())].clone();
         if rng.next_usize(100) < 30 {
-            writer.append(seq, WalRecordKind::Delete, &key, b"").unwrap();
+            writer
+                .append(seq, WalRecordKind::Delete, &key, b"")
+                .unwrap();
             oracle.insert(key, None);
         } else {
             let val_len = rng.next_usize(120);
@@ -240,8 +242,12 @@ fn test_adversarial_wal_multi_segment_oracle_fuzz() {
     let last_seg_path = scratch
         .resolve_and_validate(segment_paths.last().unwrap())
         .unwrap();
-    let mut f = OpenOptions::new().append(true).open(&last_seg_path).unwrap();
-    f.write_all(&[0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x11, 0x22]).unwrap();
+    let mut f = OpenOptions::new()
+        .append(true)
+        .open(&last_seg_path)
+        .unwrap();
+    f.write_all(&[0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x11, 0x22])
+        .unwrap();
     f.sync_all().unwrap();
     drop(f);
 

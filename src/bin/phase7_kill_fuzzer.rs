@@ -1,9 +1,9 @@
-//! Phase 7 Process-Kill Fuzzer Harness (`AGENT_GUIDE.md` §8.1).
+//! Phase 7 Process-Kill Fuzzer Harness .
 //!
 //! Spawns `lsm_fuzz_worker` inside dedicated `ScratchDir` sandboxes (`.lsm-scratch` verified),
 //! tracks `BEGIN`/`ACK` IPC messages over `stdout` pipes, kills children both randomly via
 //! `ChildProcessGuard::kill_and_wait()` and deterministically via all 9 `STRATUM_FAILPOINT` hooks,
-//! recovers `LsmEngine`, and verifies all 6 durability invariants (`AGENT_GUIDE.md` §8.3).
+//! recovers `LsmEngine`, and verifies all 6 durability invariants .
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -171,7 +171,10 @@ fn discover_worker_binary(explicit: Option<&Path>) -> Result<PathBuf, String> {
         if p.is_file() {
             return Ok(p.to_path_buf());
         }
-        return Err(format!("Specified --worker binary not found: {}", p.display()));
+        return Err(format!(
+            "Specified --worker binary not found: {}",
+            p.display()
+        ));
     }
 
     let exe_name = if cfg!(windows) {
@@ -442,9 +445,9 @@ fn run_fuzzer_job(
                         for idx in 0..2u32 {
                             let k = format!("k_{:04}", idx).into_bytes();
                             let v = rng.gen_bytes(32);
-                            seed_eng
-                                .put(k.clone(), v.clone())
-                                .map_err(|e| format!("Seed put for recovery_mid_replay failed: {}", e))?;
+                            seed_eng.put(k.clone(), v.clone()).map_err(|e| {
+                                format!("Seed put for recovery_mid_replay failed: {}", e)
+                            })?;
                             oracle.apply_put(k.clone(), v);
                             all_keys_set.insert(k);
                         }
@@ -549,7 +552,10 @@ fn run_fuzzer_job(
                     fp_name, hit, cfg.seed, job_id, cycle_idx
                 ));
             }
-            *summary.failpoint_hits.entry(fp_name.to_string()).or_insert(0) += 1;
+            *summary
+                .failpoint_hits
+                .entry(fp_name.to_string())
+                .or_insert(0) += 1;
             if cfg.verbose {
                 eprintln!(
                     "[fp] job={} cycle={} fp={} hit={} acks={} wall={:.3}s",
@@ -619,7 +625,7 @@ fn run_fuzzer_job(
                             cfg.seed,
                             job_id,
                             cycle_idx
-                        ));
+));
                     }
                     break;
                 }
@@ -654,7 +660,7 @@ fn run_fuzzer_job(
                     cfg.seed,
                     job_id,
                     cycle_idx
-                ));
+));
             }
 
             let status = guard.kill_and_wait().map_err(|e| {
@@ -746,7 +752,7 @@ fn run_fuzzer_job(
         drop(engine);
 
         let check_idempotency = selected_fp == Some("recovery_mid_replay")
-            || cycle_idx.is_multiple_of(25)
+            || cycle_idx % (25) == 0
             || pos_in_chain + 1 == cfg.chain_len
             || cycle_idx + 1 == job_cycles;
         if check_idempotency {
@@ -763,7 +769,7 @@ fn run_fuzzer_job(
 
         summary.total_cycles += 1;
 
-        if cfg.verbose && (cycle_idx + 1).is_multiple_of(500) {
+        if cfg.verbose && (cycle_idx + 1) % (500) == 0 {
             eprintln!(
                 "[phase7_kill_fuzzer job={}] progress {}/{} cycles (acks={}, idempotency_checks={})",
                 job_id,
@@ -771,7 +777,7 @@ fn run_fuzzer_job(
                 job_cycles,
                 summary.total_acked_puts + summary.total_acked_dels,
                 summary.idempotency_checks_passed
-            );
+);
         }
     }
 
@@ -801,21 +807,39 @@ fn main() {
             let elapsed = started.elapsed();
             let total_acks = summary.total_acked_puts + summary.total_acked_dels;
             println!("=== Phase 7 Process-Kill Fuzzer Summary ===");
-            println!("Seed:                          0x{:016x} ({})", cfg.seed, cfg.seed);
+            println!(
+                "Seed:                          0x{:016x} ({})",
+                cfg.seed, cfg.seed
+            );
             println!("Total crash cycles:            {}", summary.total_cycles);
-            println!("Random kill cycles:            {}", summary.random_kill_cycles);
-            println!("Deterministic failpoint cycles:{}", summary.failpoint_cycles);
-            println!("Idempotency checks passed:     {}", summary.idempotency_checks_passed);
+            println!(
+                "Random kill cycles:            {}",
+                summary.random_kill_cycles
+            );
+            println!(
+                "Deterministic failpoint cycles:{}",
+                summary.failpoint_cycles
+            );
+            println!(
+                "Idempotency checks passed:     {}",
+                summary.idempotency_checks_passed
+            );
             println!(
                 "Total ACKed ops:               {} (puts={}, deletes={})",
                 total_acks, summary.total_acked_puts, summary.total_acked_dels
             );
-            println!("Lost ACKed writes:             {}", summary.lost_acked_writes);
+            println!(
+                "Lost ACKed writes:             {}",
+                summary.lost_acked_writes
+            );
             println!(
                 "Torn-record recovery failures: {}",
                 summary.torn_record_recovery_failures
             );
-            println!("Wall time:                     {:.3}s", elapsed.as_secs_f64());
+            println!(
+                "Wall time:                     {:.3}s",
+                elapsed.as_secs_f64()
+            );
             println!("Failpoint hit breakdown:");
             for fp in ALL_FAILPOINTS {
                 let count = summary.failpoint_hits.get(fp).copied().unwrap_or(0);
@@ -824,7 +848,10 @@ fn main() {
         }
         Err(err) => {
             eprintln!("PHASE 7 PROCESS-KILL FUZZER FAILED!");
-            eprintln!("Reproduce with: --seed {} --cycles {}", cfg.seed, cfg.cycles);
+            eprintln!(
+                "Reproduce with: --seed {} --cycles {}",
+                cfg.seed, cfg.cycles
+            );
             eprintln!("Error: {}", err);
             process::exit(1);
         }
