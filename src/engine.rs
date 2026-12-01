@@ -1301,10 +1301,11 @@ fn pick_level_to_compact(manifest: &Manifest, options: &CompactionOptions) -> Op
     if !manifest.levels.is_empty() && !manifest.levels[0].is_empty() {
         return Some(0);
     }
-    for lvl in 1..manifest.levels.len().saturating_sub(1) {
+    let upper = manifest.levels.len().saturating_sub(1);
+    for (lvl, tables) in manifest.levels.iter().enumerate().take(upper).skip(1) {
         let cap = level_capacity(options, lvl);
-        let current_bytes: u64 = manifest.levels[lvl].iter().map(|m| m.file_size).sum();
-        if current_bytes >= cap && !manifest.levels[lvl].is_empty() {
+        let current_bytes: u64 = tables.iter().map(|m| m.file_size).sum();
+        if current_bytes >= cap && !tables.is_empty() {
             return Some(lvl);
         }
     }
@@ -1315,10 +1316,11 @@ fn pick_level_to_compact_auto(manifest: &Manifest, options: &CompactionOptions) 
     if !manifest.levels.is_empty() && manifest.levels[0].len() >= options.l0_trigger_files.max(1) {
         return Some(0);
     }
-    for lvl in 1..manifest.levels.len().saturating_sub(1) {
+    let upper = manifest.levels.len().saturating_sub(1);
+    for (lvl, tables) in manifest.levels.iter().enumerate().take(upper).skip(1) {
         let cap = level_capacity(options, lvl);
-        let current_bytes: u64 = manifest.levels[lvl].iter().map(|m| m.file_size).sum();
-        if current_bytes >= cap && !manifest.levels[lvl].is_empty() {
+        let current_bytes: u64 = tables.iter().map(|m| m.file_size).sum();
+        if current_bytes >= cap && !tables.is_empty() {
             return Some(lvl);
         }
     }
@@ -1385,8 +1387,8 @@ fn run_compaction_on_level(
         let is_bottommost = target_level >= manifest.levels.len().saturating_sub(1);
         let mut deeper_ranges: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         if !is_bottommost {
-            for k in (target_level + 1)..manifest.levels.len() {
-                for meta in &manifest.levels[k] {
+            for level_tables in manifest.levels.iter().skip(target_level + 1) {
+                for meta in level_tables {
                     deeper_ranges.push((meta.min_key.clone(), meta.max_key.clone()));
                 }
             }
