@@ -1,0 +1,54 @@
+name: Linux ext4 Fuzz & Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      kill_cycles:
+        description: 'Process-kill fuzzer cycles'
+        required: false
+        default: '10000'
+      sim_cycles:
+        description: 'SimFs fuzzer cycles'
+        required: false
+        default: '100000'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ext4-verify:
+    name: fuzz_kill & bench (Linux ext4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify Linux ext4 filesystem
+        run: |
+          uname -a
+          lscpu | grep -E "Model name|CPU\(s\):" || true
+          df -T .
+          FS_TYPE="$(df -T . | awk 'NR==2 {print $2}')"
+          echo "Detected filesystem: ${FS_TYPE}"
+          test "${FS_TYPE}" = "ext4"
+      - name: Build release binaries
+        run: cargo build --release --bins
+      - name: Run 10,000-cycle Process-Kill Fuzzer on Linux ext4
+        run: ./target/release/fuzz_kill --cycles "${{ inputs.kill_cycles }}"
+      - name: Run SimFs Fuzzer & 4-site fsync-omission mutation check
+        run: ./target/release/fuzz_sim --cycles "${{ inputs.sim_cycles }}" --mutation-check
+      - name: Run full post-cache stratum-lsm benchmark suite on Linux ext4
+        run: |
+          mkdir -p /tmp/stratum_ext4_results
+          ./target/release/bench --json /tmp/stratum_ext4_results/stratum_bench.json
+      - name: Run RocksDB & LMDB competitor benchmarks on Linux ext4
+        run: |
+          python3 -m venv /tmp/stratum_bench_venv
+          /tmp/stratum_bench_venv/bin/pip install --quiet lmdb rocksdict
+          /tmp/stratum_bench_venv/bin/python scripts/bench_competitors.py --json /tmp/stratum_ext4_results/competitors_bench.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-ext4-bench-results
+          path: /tmp/stratum_ext4_results/*.json
