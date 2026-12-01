@@ -1,4 +1,4 @@
-//! Child-process LSM-tree workload generator and recovery runner for the Phase 7 Process-Kill Fuzzer.
+//! Child-process LSM-tree workload generator and recovery runner for the Process-Kill Fuzzer.
 //!
 //! Operates strictly inside a verified `ScratchDir` (`.lsm-scratch` sentinel required).
 //! Communicates mutations to the parent harness over `stdout` using a strict post-`Ok(())` IPC pipe protocol:

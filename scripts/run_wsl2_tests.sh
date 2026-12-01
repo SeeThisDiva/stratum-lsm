@@ -3,7 +3,7 @@
 # scripts/run_wsl2_tests.sh
 # Verification runner for stratum-lsm under Linux WSL2 ext4 environment.
 #
-# Contract Mandate (the durability specification & ORIGINAL_REQUEST.md R3):
+# Target OS requirement:
 # - Target OS: Linux (develop in WSL2 on ext4 filesystem, NEVER under /mnt/c).
 # - Fsync semantics, atomic file rename, and directory fsync require native ext4.
 # ==============================================================================

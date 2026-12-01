@@ -900,7 +900,7 @@ mod core {
 }
 
 mod adversarial {
-    // Adversarial test suite for Phase 2 Write-Ahead Log (WAL).
+    // Adversarial test suite for Write-Ahead Log (WAL).
     //
     // Covers:
     // 1. Exhaustive byte-by-byte truncation across mixed Put/Delete/0-byte/max-key records.

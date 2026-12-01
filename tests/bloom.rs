@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod bloom {
-    // Comprehensive test suite for Phase 6 Task A Bloom filter (`stratum-lsm::bloom`).
+    // Comprehensive test suite for Bloom filter (`stratum-lsm::bloom`).
     //
     // Validates zero false negatives across 50,000 keys, empirical false positive rates
     // at 10 bits/key (~0.82%), scaling across bits-per-key configurations, binary

@@ -675,7 +675,7 @@ fn main() {
 
     let start = Instant::now();
     println!(
-        "Starting Phase 7 SimFs Crash-Durability Fuzzer: cycles={}, seed={:#x}, threads={}, epoch_len={}, idempotency_every={}",
+        "Starting SimFs Crash-Durability Fuzzer: cycles={}, seed={:#x}, threads={}, epoch_len={}, idempotency_every={}",
         cfg.cycles, cfg.seed, cfg.threads, cfg.epoch_len, cfg.idempotency_every
 );
 

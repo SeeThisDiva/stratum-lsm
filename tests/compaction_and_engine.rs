@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod compaction {
-    // Comprehensive unit and integration tests for Phase 5 leveled compaction mechanics.
+    // Comprehensive unit and integration tests for leveled compaction mechanics.
     // Verifies:
     // - L0 compaction trigger at 4 files into L1
     // - Size multiplier 10 (cascading L0 -> L1 -> L2)
@@ -583,7 +583,7 @@ mod compaction {
 }
 
 mod compaction_crash {
-    // Adversarial crash durability tests and crash fuzzer for Phase 5 leveled compaction.
+    // Adversarial crash durability tests and crash fuzzer for leveled compaction.
     // Verifies:
     // - Crash Point 1: Mid-output `.sst.tmp` write interruption (torn/partial tmp file).
     // - Crash Point 2: After output `.sst` rename before `MANIFEST` swap (valid new sst file on disk but not in manifest).
@@ -1125,9 +1125,9 @@ mod compaction_crash {
 }
 
 mod compaction_fault {
-    // Adversarial crash durability and fault-injection challenge harness for Phase 5.
+    // Adversarial crash durability and fault-injection test harness for leveled compaction.
     //
-    // Developed by Challenger (Phase 5 Challenger 2) to empirically stress-test:
+    // Fault-injection stress tests verifying:
     // 1. Failpoint 1: Mid-output `.sst.tmp` write interruption across single and multi-chunk compactions.
     // 2. Failpoint 2: Crash after output `.sst` rename before `MANIFEST` swap with multiple uncommitted tables.
     // 3. Failpoint 3: Mid-`MANIFEST.tmp` write interruption with zero-byte, truncated, and bad-CRC temp files.
@@ -1149,19 +1149,19 @@ mod compaction_fault {
     use stratum_lsm::LsmEngine;
     use stratum_lsm::ScratchDir;
 
-    static CHALLENGER_COUNTER: AtomicUsize = AtomicUsize::new(2000);
+    static STRESS_COUNTER: AtomicUsize = AtomicUsize::new(2000);
 
-    fn unique_challenger_scratch(name: &str) -> (PathBuf, ScratchDir) {
-        let id = CHALLENGER_COUNTER.fetch_add(1, Ordering::SeqCst);
+    fn unique_stress_scratch(name: &str) -> (PathBuf, ScratchDir) {
+        let id = STRESS_COUNTER.fetch_add(1, Ordering::SeqCst);
         let mut p = std::env::temp_dir();
         p.push(format!(
-            "stratum_challenger_p5_{}_{}_{}",
+            "stratum_fault_compaction_{}_{}_{}",
             name,
             std::process::id(),
             id
         ));
         let _ = fs::remove_dir_all(&p);
-        let scratch = ScratchDir::create(&p).expect("challenger scratch creation must succeed");
+        let scratch = ScratchDir::create(&p).expect("stress scratch creation must succeed");
         (p, scratch)
     }
 
@@ -1171,7 +1171,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_failpoint_1_corrupted_and_zero_byte_sst_tmp() {
-        let (dir, scratch) = unique_challenger_scratch("fp1_variants");
+        let (dir, scratch) = unique_stress_scratch("fp1_variants");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         // Populate 4 L0 files
@@ -1244,7 +1244,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_failpoint_2_multiple_uncommitted_ssts_and_garbage_sst() {
-        let (dir, scratch) = unique_challenger_scratch("fp2_uncommitted");
+        let (dir, scratch) = unique_stress_scratch("fp2_uncommitted");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         for i in 1..=4 {
@@ -1309,7 +1309,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_failpoint_3_manifest_tmp_edge_cases() {
-        let (dir, scratch) = unique_challenger_scratch("fp3_man_tmp");
+        let (dir, scratch) = unique_stress_scratch("fp3_man_tmp");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         for i in 1..=4 {
@@ -1365,7 +1365,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_failpoint_4_cascading_l0_and_l1_inputs_cleaned_up() {
-        let (dir, scratch) = unique_challenger_scratch("fp4_cascading");
+        let (dir, scratch) = unique_stress_scratch("fp4_cascading");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         // Write 4 L0 files with overlapping keys:
@@ -1446,7 +1446,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_recovery_idempotency_and_repeated_crash_mid_sweep() {
-        let (dir, scratch) = unique_challenger_scratch("recovery_idempotency");
+        let (dir, scratch) = unique_stress_scratch("recovery_idempotency");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         engine.put_slice(b"alpha", b"1").unwrap();
@@ -1528,7 +1528,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_orphan_cleanup_preserves_sentinel_and_foreign_files() {
-        let (dir, scratch) = unique_challenger_scratch("sentinel_immunity");
+        let (dir, scratch) = unique_stress_scratch("sentinel_immunity");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         engine.put_slice(b"k", b"v").unwrap();
@@ -1581,7 +1581,7 @@ mod compaction_fault {
 
     #[test]
     fn challenge_extended_30_round_compaction_crash_fuzzer() {
-        let (dir, scratch) = unique_challenger_scratch("extended_crash_fuzzer");
+        let (dir, scratch) = unique_stress_scratch("extended_crash_fuzzer");
         let mut rng = XorShift64::new(0x9876_5432_10FE_DCBA);
 
         let mut oracle: BTreeMap<Vec<u8>, Option<Vec<u8>>> = BTreeMap::new();
@@ -1698,9 +1698,9 @@ mod compaction_fault {
 }
 
 mod compaction_stress {
-    // Empirical and Stress Challenge Verification Suite for Phase 5 Leveled Compaction
+    // Empirical and Stress Challenge Verification Suite for Leveled Compaction
     //
-    // Authors: challenger_phase5_1 (Empirical Challenger)
+    // Authors: stress test suite
     // Roles: critic, specialist
     //
     // Stress-tests and challenges 4 core areas:
@@ -1724,13 +1724,13 @@ mod compaction_stress {
     use stratum_lsm::ScratchDir;
     use stratum_lsm::{CompactionOptions, LsmEngine};
 
-    static CHALLENGER_TEST_COUNTER: AtomicUsize = AtomicUsize::new(1000);
+    static STRESS_TEST_COUNTER: AtomicUsize = AtomicUsize::new(1000);
 
-    fn unique_challenger_scratch(tag: &str) -> (PathBuf, ScratchDir) {
-        let id = CHALLENGER_TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+    fn unique_stress_scratch(tag: &str) -> (PathBuf, ScratchDir) {
+        let id = STRESS_TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
         let mut p = std::env::temp_dir();
         p.push(format!(
-            "stratum_challenger_p5_{}_{}_{}",
+            "stratum_fault_compaction_{}_{}_{}",
             tag,
             std::process::id(),
             id
@@ -1748,7 +1748,7 @@ mod compaction_stress {
     /// tombstone purging to verify reclamation down to zero live keys.
     #[test]
     fn challenge_massive_overwrites_space_reclamation_and_no_bloat() {
-        let (dir, scratch) = unique_challenger_scratch("overwrites_bloat");
+        let (dir, scratch) = unique_stress_scratch("overwrites_bloat");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, false, 8192).unwrap();
 
         let num_keys = 200usize;
@@ -1877,7 +1877,7 @@ mod compaction_stress {
     ///    ascending keys without gaps or duplicates, matching an independent BTreeMap reference oracle.
     #[test]
     fn challenge_multilevel_cascading_range_scan_ordering() {
-        let (dir, scratch) = unique_challenger_scratch("multilevel_cascading");
+        let (dir, scratch) = unique_stress_scratch("multilevel_cascading");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, false, 1024).unwrap();
 
         let options = CompactionOptions::new()
@@ -2018,7 +2018,7 @@ mod compaction_stress {
     /// 3. Every point get returns an uncorrupted, valid payload matching the writer's sequence.
     #[test]
     fn challenge_concurrent_reads_and_background_compaction() {
-        let (dir, scratch) = unique_challenger_scratch("concurrent_bg");
+        let (dir, scratch) = unique_stress_scratch("concurrent_bg");
         let engine = LsmEngine::open_with_flush_threshold(scratch, false, 1024).unwrap();
         let shared_engine = Arc::new(RwLock::new(engine));
 
@@ -2172,7 +2172,7 @@ mod compaction_stress {
     ///    - Compact L1->L2. Verify tombstone purges L2 Put AND the tombstone itself is purged at bottom.
     #[test]
     fn challenge_extreme_key_value_boundaries_and_tombstone_purging() {
-        let (dir, scratch) = unique_challenger_scratch("extreme_boundaries");
+        let (dir, scratch) = unique_stress_scratch("extreme_boundaries");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 2048).unwrap();
 
         // 1. Boundary Keys: exact 1 KiB key, 1-byte keys, embedded nulls
@@ -2298,7 +2298,7 @@ mod compaction_stress {
     /// 4. Engine remains fully functional for subsequent reads, writes, and scans.
     #[test]
     fn challenge_zero_output_compaction_all_tombstones_purged() {
-        let (dir, scratch) = unique_challenger_scratch("zero_output");
+        let (dir, scratch) = unique_stress_scratch("zero_output");
         let mut engine = LsmEngine::open_with_flush_threshold(scratch, true, 1024).unwrap();
 
         // Insert keys that only exist in L0 and nowhere else
@@ -2353,7 +2353,7 @@ mod compaction_stress {
 }
 
 mod read_path_engine {
-    // Comprehensive unit and adversarial tests for Phase 4:
+    // Comprehensive unit and adversarial tests for Engine and merge-scan:
     // - Newest-first point read path across Memtable + L0 SSTables + L1..LN SSTables
     // - Tombstone shadowing and key resurrection across flushes
     // - K-way `MergeScanIter` and `MergeEntryIter` range scans (sorted, duplicate-free, tombstone-filtered)
@@ -2549,7 +2549,7 @@ mod read_path_engine {
         let (dir, scratch) = unique_engine_scratch("multi_level");
 
         // Manually construct SSTables at L2 (oldest, seq 1..=2), L1 (middle, seq 10..=11), L0 (newer, seq 20)
-        // and Memtable (newest, seq 30) to verify multi-level precedence prior to Phase 5 compaction.
+        // and Memtable (newest, seq 30) to verify multi-level precedence prior to compaction.
         let mut m_l2 = Memtable::new();
         m_l2.put_with_seq(b"shared".to_vec(), b"from_l2".to_vec(), 1)
             .unwrap();

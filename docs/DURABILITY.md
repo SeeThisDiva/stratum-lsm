@@ -2,13 +2,13 @@
 
 ## 1. Executive Summary & Purpose
 
-This document establishes the formal durability contract, disk persistence mechanics, and fault model for the LSM-tree key-value storage engine. It serves as the authoritative specification governing all data persistence, crash recovery, and synchronization logic across the engine phases.
+This document establishes the formal durability contract, disk persistence mechanics, and fault model for `stratum-lsm`. It serves as the authoritative specification governing all data persistence, crash recovery, and synchronization logic across the storage engine.
 
-The primary objective of this storage engine is to guarantee uncompromised crash durability. Under the headline publication claim:
+The primary objective of this storage engine is crash durability:
 
 > **N crash-restart cycles, zero lost acknowledged writes, zero torn records breaking recovery.**
 
-This document details the exact preconditions required for an operation to be considered acknowledged, explains the filesystem-level and hardware-level mechanics of synchronization on the target operating system (Linux ext4 in WSL2), formalizes the safe file replacement protocol, enumerates the defended and non-defended failure modes, and documents all engineering adjustments relative to `AGENT_GUIDE.md`.
+This document details the exact preconditions required for an operation to be considered acknowledged, explains the filesystem-level and hardware-level mechanics of synchronization on the target operating system (Linux `ext4`), formalizes the safe file replacement protocol, and enumerates the defended and non-defended failure modes.
 
 ---
 
@@ -191,92 +191,17 @@ The storage engine's durability model explicitly defines which categories of fai
 
 ---
 
-## 6. Documented Discussion & Adjustments to `AGENT_GUIDE.md`
+## 6. Platform & API Implementation Notes
 
-During specification mining and infrastructure evaluation, four critical areas were identified that warrant discussion and concrete engineering adjustments:
+### 6.1 Portable Directory `fsync`
 
-### 6.1 Host Execution Environment & WSL2 Availability
-- **Observation:** the durability specification specifies:
-  > *"Target OS for the durability contract: Linux (develop in WSL2 on the ext4 filesystem, not under `/mnt/c`). Windows is untested and unsupported; say so in the README."*
-- **Host Finding:** Probing the current execution host via `wsl --status` and `wsl -l -v` confirmed:
-  > `The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.`
-  Furthermore, the agent process does not have administrative elevation (`denyonlysid` present in process token), preventing silent headless installation of WSL2.
-- **Analysis:**
-  - Phase 1 focuses exclusively on the in-memory Memtable (`BTreeMap`), safety guardrails, and project documentation.
-  - In-memory data structures, boundary checks, tombstone shadowing, and range scans are 100% platform-independent safe Rust code using only the Rust standard library (`cargo 1.99.1`, `rustc 1.99.1` installed natively).
-- **Engineering Adjustment:**
-  1. The durability specification (`docs/DURABILITY.md`) remains strictly grounded in Linux WSL2 ext4 semantics.
-  2. Phase 1 Memtable implementation and safety guardrail tests are developed and validated using the host's native `cargo test`.
-  3. `scripts/run_wsl2_tests.sh` is provided to enforce execution rules under WSL2 for subsequent phases (WAL, SSTables, Fuzzers) where real ext4 write barriers and directory fsync are executed.
-  4. `README.md` explicitly notes that Windows is unsupported for durability claims.
+In the Rust standard library, `std::fs::File::open(dir_path)` succeeds on Unix/Linux and allows calling `.sync_all()`, whereas on Windows it fails with `PermissionDenied` because Windows requires `FILE_FLAG_BACKUP_SEMANTICS`. `sync_directory` uses `#[cfg(unix)]` to call `File::open(path)?.sync_all()` on Linux `ext4` and returns `Ok(())` on non-Unix hosts so unit tests compile cross-platform. Real-disk durability claims target Linux `ext4` (`scripts/run_wsl2_tests.sh` enforces running outside `/mnt/`), while `SimFs::sync_dir` enforces directory-`fsync` durability unconditionally on all host OSes.
 
-### 6.2 Standard Library Directory `fsync` Portability
-- **Observation:** `AGENT_GUIDE.md` mandates directory fsync for all file creations and renames.
-- **Technical Barrier:** In the Rust standard library:
-  - On Unix/Linux: `std::fs::File::open(dir_path)` succeeds and allows calling `.sync_all()`.
-  - On Windows: `std::fs::File::open(dir_path)` fails with `std::io::ErrorKind::PermissionDenied` (`Access is denied`) because Windows requires special flags (`FILE_FLAG_BACKUP_SEMANTICS`) to open directory handles.
-- **Engineering Adjustment:**
-  Directory syncing in file management abstractions must use conditional compilation:
-  ```rust
-  /// Synchronize parent directory metadata to disk.
-  /// On POSIX / Linux ext4, opens the directory descriptor and calls sync_all().
-  /// On non-Unix platforms (e.g. Windows development), returns Ok(()) since Windows
-  /// directories cannot be opened via std::fs::File::open.
-  pub fn sync_directory(path: &std::path::Path) -> std::io::Result<()> {
-      #[cfg(unix)]
-      {
-          let dir = std::fs::File::open(path)?;
-          dir.sync_all()
-      }
-      #[cfg(not(unix))]
-      {
-          let _ = path;
-          Ok(())
-      }
-  }
-  ```
-  This ensures that when compiled and run on Linux WSL2 ext4, full directory persistence is enforced, while cross-platform developer runs on Windows do not crash.
+### 6.2 Structured Payload Size Validation
 
-### 6.3 Key and Value Size Limit Error Handling
-- **Observation:** the durability specification sets default limits:
-  - Key limit: up to 1 KiB (1,024 bytes)
-  - Value limit: up to 1 MiB (1,048,576 bytes)
-- **Design Decision:**
-  Silent truncation or panics on oversized inputs violate robust systems programming principles.
-- **Engineering Adjustment:**
-  All mutation methods (`put`, `delete`) must return a structured `Result<(), StorageError>`, with explicit error variants:
-  ```rust
-  #[derive(Debug, PartialEq, Eq)]
-  pub enum StorageError {
-      KeyTooLarge { size: usize, limit: usize },
-      ValueTooLarge { size: usize, limit: usize },
-      // Future variants for I/O and recovery
-  }
-  ```
-  If an oversized key or value is passed, the engine returns the appropriate error immediately without altering Memtable state or writing any WAL bytes.
+Default limits are `1 KiB` (`1,024` bytes) for keys and `1 MiB` (`1,048,576` bytes) for values. Oversized inputs return `StorageError::KeyTooLarge { size, limit }` or `StorageError::ValueTooLarge { size, limit }` before sequence allocation, memtable mutation, or WAL allocation.
 
-### 6.4 Public Range Scan vs Internal Compaction Iteration
-- **Observation:** the durability specification and `ORIGINAL_REQUEST.md` R2 require range `scan` to return sorted, duplicate-free key-value pairs with tombstones filtered out. However, Phase 2/3 memtable flushes and compaction must preserve tombstones and sequence numbers to propagate deletions to disk.
-- **Engineering Adjustment:**
-  The `Memtable` provides two distinct iterator interfaces:
-  1. `scan<R>(&self, range: R) -> impl DoubleEndedIterator<Item = (&[u8], &[u8])>`:
-     Public API. Filters out all `ValueKind::Tombstone` entries and yields only active `(key, value)` pairs in sorted order.
-  2. `iter_entries(&self) -> impl DoubleEndedIterator<Item = (&[u8], &MemtableEntry)>`:
-     Internal engine API. Yields all entries including sequence numbers and tombstones, enabling lossless SSTable flushes.
+### 6.3 Public Range Scan vs. Internal Compaction Iteration
 
----
+`Memtable::scan` filters out `ValueKind::Tombstone` entries and yields live sorted `(key, value)` pairs, whereas internal `iter_entries` yields all entries including sequence numbers and tombstones so SSTable flushes and compactions preserve deletion markers until bottommost compaction.
 
-## 7. Sign-off & Verification Matrix
-
-Before proceeding to subsequent phases, the durability specification must satisfy the following checklist:
-
-| Verification Item | Specification Section | Status |
-|---|---|---|
-| Exact definition of Sync Mode ACK | Section 2.1 | **SPECIFIED** |
-| All-or-nothing in-flight write guarantee | Section 2.2 | **SPECIFIED** |
-| Linux WSL2 ext4 journal ordering & write barriers | Section 3.2, 3.3 | **SPECIFIED** |
-| `sync_all` vs `sync_data` rationale | Section 3.4 | **SPECIFIED** |
-| Directory fsync necessity and mechanism | Section 4.1 | **SPECIFIED** |
-| Safe file replacement protocol step-by-step | Section 4.2, 4.3 | **SPECIFIED** |
-| Comprehensive fault model table | Section 5.1 | **SPECIFIED** |
-| Documented adjustments to `AGENT_GUIDE.md` | Section 6.1 - 6.4 | **SPECIFIED** |

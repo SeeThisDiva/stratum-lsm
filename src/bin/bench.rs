@@ -1,4 +1,4 @@
-//! Phase 8 Benchmark Suite  for `stratum-lsm`.
+//! Native benchmark suite for `stratum-lsm`.
 //!
 //! Measures Sync (`SyncAll` & `SyncData` with fsync barrier verified `fsync` counts),
 //! Buffered (`None`), point reads (hits & Bloom-filtered misses), 100-key range scans,
@@ -45,7 +45,7 @@ fn parse_args() -> Result<CliConfig, String> {
             "--help" | "-h" => {
                 println!(
                     "Usage: bench [--quick] [--json <output.json>]\n\
-                     Runs the Phase 8 stratum-lsm benchmark suite inside .lsm-scratch sandboxes."
+                     Runs the stratum-lsm benchmark suite inside .lsm-scratch sandboxes."
                 );
                 std::process::exit(0);
             }
@@ -240,7 +240,7 @@ fn make_value(rng: &mut XorShift64, len: usize) -> Vec<u8> {
 
 fn new_scratch_with_counting(tag: &str) -> Result<(PathBuf, ScratchDir, Arc<CountingFs>), String> {
     let mut dir = env::temp_dir();
-    dir.push(format!("stratum_phase8_{}_{}", tag, std::process::id()));
+    dir.push(format!("stratum_bench_{}_{}", tag, std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let counting = CountingFs::new_real();
     let scratch = ScratchDir::create_with_fs(&dir, counting.clone())
@@ -960,7 +960,7 @@ fn main() {
     let amp_keys = if cfg.quick { 200 } else { 5_000 };
 
     println!(
-        "=== Phase 8 Native Benchmark Suite (stratum-lsm, mode={}) ===",
+        "=== Native Benchmark Suite (stratum-lsm, mode={}) ===",
         if cfg.quick { "quick" } else { "full" }
     );
 

@@ -339,7 +339,7 @@ mod core {
 mod stress {
     // Adversarial stress test harness for Safety Guardrails.
     //
-    // Developed by Challenger 2 to empirically verify and challenge:
+    // Stress tests verifying:
     // 1. `.lsm-scratch` sentinel verification and tampering resistance.
     // 2. Path traversal attack vectors and sandboxing escape prevention.
     // 3. Storage quota boundary enforcement and recovery.
@@ -357,11 +357,11 @@ mod stress {
 
     static TEST_COUNTER: AtomicUsize = AtomicUsize::new(1000);
 
-    fn unique_challenger_dir(name: &str) -> PathBuf {
+    fn unique_stress_dir(name: &str) -> PathBuf {
         let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
         let mut p = std::env::temp_dir();
         p.push(format!(
-            "stratum_challenger_{}_{}_{}",
+            "stratum_safety_stress_{}_{}_{}",
             name,
             std::process::id(),
             id
@@ -375,7 +375,7 @@ mod stress {
 
     #[test]
     fn challenge_sentinel_missing_on_open() {
-        let dir = unique_challenger_dir("sentinel_missing");
+        let dir = unique_stress_dir("sentinel_missing");
         fs::create_dir_all(&dir).unwrap();
 
         // Directory exists but has no .lsm-scratch
@@ -392,7 +392,7 @@ mod stress {
 
     #[test]
     fn challenge_sentinel_replaced_with_directory() {
-        let dir = unique_challenger_dir("sentinel_is_dir");
+        let dir = unique_stress_dir("sentinel_is_dir");
         let sentinel_dir_path = dir.join(SENTINEL_FILE_NAME);
         fs::create_dir_all(&sentinel_dir_path).unwrap();
 
@@ -409,7 +409,7 @@ mod stress {
         }
 
         // What if a ScratchDir was already created and sentinel was replaced with a dir mid-run?
-        let dir2 = unique_challenger_dir("sentinel_replaced_mid_run");
+        let dir2 = unique_stress_dir("sentinel_replaced_mid_run");
         let scratch = ScratchDir::create(&dir2).unwrap();
         assert!(scratch.verify_sentinel().is_ok());
 
@@ -454,7 +454,7 @@ mod stress {
 
     #[test]
     fn challenge_sentinel_deleted_mid_operation() {
-        let dir = unique_challenger_dir("sentinel_deleted_mid");
+        let dir = unique_stress_dir("sentinel_deleted_mid");
         let scratch = ScratchDir::create(&dir).unwrap();
         assert!(scratch.verify_sentinel().is_ok());
 
@@ -503,7 +503,7 @@ mod stress {
 
     #[test]
     fn challenge_sentinel_self_overwrite_or_deletion_rejected() {
-        let dir = unique_challenger_dir("sentinel_self_protect");
+        let dir = unique_stress_dir("sentinel_self_protect");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         // 1. Attempting to delete sentinel directly via remove_child_file
@@ -557,7 +557,7 @@ mod stress {
 
     #[test]
     fn challenge_path_traversal_diverse_vectors() {
-        let dir = unique_challenger_dir("traversal_vectors");
+        let dir = unique_stress_dir("traversal_vectors");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         let traversal_vectors = [
@@ -618,7 +618,7 @@ mod stress {
 
     #[test]
     fn challenge_absolute_and_system_path_vectors() {
-        let dir = unique_challenger_dir("abs_vectors");
+        let dir = unique_stress_dir("abs_vectors");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         let abs_vectors = [
@@ -664,7 +664,7 @@ mod stress {
 
     #[test]
     fn challenge_deeply_nested_valid_paths_stay_contained() {
-        let dir = unique_challenger_dir("nested_containment");
+        let dir = unique_stress_dir("nested_containment");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         // 10 levels deep inside scratch
@@ -692,7 +692,7 @@ mod stress {
 
     #[test]
     fn challenge_storage_quota_exact_boundaries() {
-        let dir = unique_challenger_dir("quota_boundaries");
+        let dir = unique_stress_dir("quota_boundaries");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         let base_size = scratch.calculate_total_size().unwrap();
@@ -746,7 +746,7 @@ mod stress {
 
     #[test]
     fn challenge_storage_quota_zero_limit() {
-        let dir = unique_challenger_dir("quota_zero");
+        let dir = unique_stress_dir("quota_zero");
         let scratch = ScratchDir::create(&dir).unwrap().with_quota(0);
 
         // Sentinel exists (> 0 bytes), so current size (24 bytes) >= quota (0 bytes)
@@ -767,7 +767,7 @@ mod stress {
 
     #[test]
     fn challenge_storage_quota_multi_directory_accounting() {
-        let dir = unique_challenger_dir("quota_multidir");
+        let dir = unique_stress_dir("quota_multidir");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         let initial = scratch.calculate_total_size().unwrap();
@@ -978,7 +978,7 @@ mod stress {
 
     #[test]
     fn challenge_empty_and_dot_path_handling() {
-        let dir = unique_challenger_dir("edge_empty_dot");
+        let dir = unique_stress_dir("edge_empty_dot");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         // 1. remove_child_file with "" or "." must reject with PathOutsideScratch (cannot delete root)
@@ -1006,7 +1006,7 @@ mod stress {
 
     #[test]
     fn challenge_unicode_and_complex_subpaths() {
-        let dir = unique_challenger_dir("unicode_complex");
+        let dir = unique_stress_dir("unicode_complex");
         let scratch = ScratchDir::create(&dir).unwrap();
 
         // Unicode paths with Cyrillic, emoji, and spaces
@@ -1041,7 +1041,7 @@ mod stress {
         use std::sync::Arc;
         use std::thread;
 
-        let dir = unique_challenger_dir("concurrency_stress");
+        let dir = unique_stress_dir("concurrency_stress");
         let scratch = Arc::new(
             ScratchDir::create(&dir)
                 .unwrap()
@@ -1089,8 +1089,8 @@ mod stress {
 
     #[test]
     fn challenge_symlink_escape_detection() {
-        let scratch_dir = unique_challenger_dir("symlink_scratch");
-        let outside_dir = unique_challenger_dir("symlink_outside");
+        let scratch_dir = unique_stress_dir("symlink_scratch");
+        let outside_dir = unique_stress_dir("symlink_outside");
 
         fs::create_dir_all(&outside_dir).unwrap();
         let secret_file = outside_dir.join("secret_external.txt");

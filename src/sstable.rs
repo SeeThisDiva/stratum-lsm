@@ -1,9 +1,9 @@
 //! Immutable on-disk Sorted String Table (SSTable) writer, reader, and block index.
 //!
-//! Enforces the durability and format rules in the durability specification–§7 and `docs/DURABILITY.md` §4:
+//! Enforces the durability and format rules in `docs/DURABILITY.md` §4:
 //! - Safe file replacement pattern on flush: write `<id>.sst.tmp` -> `sync_all()` -> `rename` to `<id>.sst` -> `sync_directory()`.
 //! - Data blocks (~4 KiB target size) with per-block Castagnoli CRC32C checksums.
-//! - Bloom filter block with CRC32C checksum (extensible for Phase 6).
+//! - Bloom filter block with CRC32C checksum.
 //! - Block Index mapping each data block's `[first_key, last_key]`, offset, and length, protected by CRC32C.
 //! - Fixed 64-byte Footer with magic number (`0x5353_5431`, `"SST1"`) and footer CRC32C.
 
@@ -859,7 +859,7 @@ impl SstableReader {
     }
 
     /// Scans a key range, reading and verifying only the Data Blocks whose `[first_key, last_key]`
-    /// intervals overlap `range`. Returns entries (including tombstones for Phase 4 merge iterators).
+    /// intervals overlap `range`. Returns entries (including tombstones for merge iterators).
     pub fn scan_entries<R>(
         &mut self,
         range: R,
