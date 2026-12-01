@@ -164,7 +164,21 @@ impl ScratchDir {
 
         let subpath_ref = subpath.as_ref();
 
-        // 1. Syntactic inspection: reject traversal and absolute paths
+        // 1. Cross-platform syntactic inspection: reject traversal and absolute/drive paths
+        let raw = subpath_ref.to_string_lossy();
+        let raw_bytes = raw.as_bytes();
+        if raw.starts_with('/')
+            || raw.starts_with('\\')
+            || (raw_bytes.len() >= 2 && raw_bytes[0].is_ascii_alphabetic() && raw_bytes[1] == b':')
+        {
+            return Err(SafetyError::AbsolutePathRejected(subpath_ref.to_path_buf()));
+        }
+        if raw.split(['/', '\\']).any(|seg| seg == "..") {
+            return Err(SafetyError::PathTraversalDetected(
+                subpath_ref.to_path_buf(),
+            ));
+        }
+
         for component in subpath_ref.components() {
             match component {
                 Component::ParentDir => {
