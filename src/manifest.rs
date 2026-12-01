@@ -541,11 +541,21 @@ pub fn flush_memtable_atomic(
     manifest: &mut Manifest,
     scratch: &ScratchDir,
 ) -> Result<Option<SstableMeta>, StorageError> {
+    flush_memtable_atomic_with_id(memtable, wal_writer, manifest, scratch, None)
+}
+
+pub(crate) fn flush_memtable_atomic_with_id(
+    memtable: &mut Memtable,
+    wal_writer: &mut WalWriter,
+    manifest: &mut Manifest,
+    scratch: &ScratchDir,
+    explicit_table_id: Option<u64>,
+) -> Result<Option<SstableMeta>, StorageError> {
     if memtable.is_empty() {
         return Ok(None);
     }
 
-    let table_id = manifest.next_table_id;
+    let table_id = explicit_table_id.unwrap_or(manifest.next_table_id);
     let old_manifest_wal_seg = manifest.active_wal_segment;
     let current_wal_seg = wal_writer.segment_num();
     let next_wal_segment = old_manifest_wal_seg.max(current_wal_seg) + 1;

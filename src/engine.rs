@@ -25,7 +25,9 @@ use std::vec::IntoIter;
 use crate::bloom::{BloomFilter, DEFAULT_BITS_PER_KEY};
 use crate::error::StorageError;
 use crate::failpoint::check_failpoint;
-use crate::manifest::{flush_memtable_atomic, CompactionSummary, Manifest, OrphanCleanupSummary};
+use crate::manifest::{
+    flush_memtable_atomic_with_id, CompactionSummary, Manifest, OrphanCleanupSummary,
+};
 use crate::memtable::{
     is_empty_byte_range, Memtable, MemtableEntry, ValueKind, DEFAULT_FLUSH_THRESHOLD, MAX_KEY_SIZE,
     MAX_VALUE_SIZE,
@@ -313,6 +315,7 @@ struct CompactorShared {
     sstable_index_cache: Arc<RwLock<HashMap<u64, Arc<CachedSstableMeta>>>>,
     block_cache: Arc<RwLock<BlockCache>>,
     compaction_mutex: Arc<Mutex<()>>,
+    next_table_id_alloc: Arc<AtomicU64>,
     options: Mutex<CompactionOptions>,
     auto_compaction: Arc<AtomicBool>,
     condvar: Condvar,
@@ -376,6 +379,7 @@ pub struct LsmEngine {
     sstable_index_cache: Arc<RwLock<HashMap<u64, Arc<CachedSstableMeta>>>>,
     block_cache: Arc<RwLock<BlockCache>>,
     compaction_mutex: Arc<Mutex<()>>,
+    next_table_id_alloc: Arc<AtomicU64>,
     bloom_enabled: AtomicBool,
     block_cache_enabled: AtomicBool,
     stats_point_lookups: AtomicU64,
@@ -506,6 +510,7 @@ impl LsmEngine {
             sync_policy,
         )?;
 
+        let next_table_id_alloc = Arc::new(AtomicU64::new(manifest.next_table_id));
         let manifest = Arc::new(RwLock::new(manifest));
         let bloom_cache = Arc::new(RwLock::new(HashMap::new()));
         let sstable_index_cache = Arc::new(RwLock::new(HashMap::new()));
@@ -521,6 +526,7 @@ impl LsmEngine {
             sstable_index_cache: Arc::clone(&sstable_index_cache),
             block_cache: Arc::clone(&block_cache),
             compaction_mutex: Arc::clone(&compaction_mutex),
+            next_table_id_alloc: Arc::clone(&next_table_id_alloc),
             options: Mutex::new(options.clone()),
             auto_compaction: Arc::clone(&auto_compaction),
             condvar: Condvar::new(),
@@ -549,6 +555,7 @@ impl LsmEngine {
             sstable_index_cache,
             block_cache,
             compaction_mutex,
+            next_table_id_alloc,
             bloom_enabled: AtomicBool::new(true),
             block_cache_enabled: AtomicBool::new(true),
             stats_point_lookups: AtomicU64::new(0),
@@ -654,13 +661,18 @@ impl LsmEngine {
     /// Explicitly flushes the active `Memtable` to an immutable Level-0 SSTable,
     /// rotates the WAL segment, updates `MANIFEST`, and deletes the old WAL segment.
     pub fn flush(&mut self) -> Result<Option<SstableMeta>, StorageError> {
+        if self.memtable.is_empty() {
+            return Ok(None);
+        }
         let meta = {
             let mut manifest = self.manifest.write().unwrap();
-            flush_memtable_atomic(
+            let table_id = alloc_table_id(&self.next_table_id_alloc, manifest.next_table_id);
+            flush_memtable_atomic_with_id(
                 &mut self.memtable,
                 &mut self.wal,
                 &mut manifest,
                 &self.scratch,
+                Some(table_id),
             )?
         };
 
@@ -1137,6 +1149,7 @@ impl LsmEngine {
         let res = run_compaction_on_level(
             &self.manifest,
             &self.compaction_mutex,
+            &self.next_table_id_alloc,
             &self.scratch,
             &self.options,
             level,
@@ -1229,6 +1242,7 @@ fn compactor_worker_loop(shared: Arc<CompactorShared>) {
                         Some(lvl) => match run_compaction_on_level(
                             &shared.manifest,
                             &shared.compaction_mutex,
+                            &shared.next_table_id_alloc,
                             &scratch,
                             &options,
                             lvl,
@@ -1261,6 +1275,7 @@ fn compactor_worker_loop(shared: Arc<CompactorShared>) {
                     if let Ok(Some(summary)) = run_compaction_on_level(
                         &shared.manifest,
                         &shared.compaction_mutex,
+                        &shared.next_table_id_alloc,
                         &scratch,
                         &options,
                         lvl,
@@ -1327,9 +1342,28 @@ fn pick_level_to_compact_auto(manifest: &Manifest, options: &CompactionOptions) 
     None
 }
 
+fn alloc_table_id(counter: &AtomicU64, min_floor: u64) -> u64 {
+    loop {
+        let cur = counter.load(AtomicOrdering::SeqCst);
+        let next = cur.max(min_floor);
+        if counter
+            .compare_exchange(
+                cur,
+                next + 1,
+                AtomicOrdering::SeqCst,
+                AtomicOrdering::SeqCst,
+            )
+            .is_ok()
+        {
+            return next;
+        }
+    }
+}
+
 fn run_compaction_on_level(
     manifest_lock: &RwLock<Manifest>,
     compaction_mutex: &Mutex<()>,
+    next_table_id_alloc: &AtomicU64,
     scratch: &ScratchDir,
     options: &CompactionOptions,
     level: usize,
@@ -1436,7 +1470,6 @@ fn run_compaction_on_level(
     let keys_dropped = merge_iter.keys_dropped();
     let mut new_tables: Vec<SstableMeta> = Vec::new();
     let target_size = options.target_file_size.max(256);
-    let mut next_out_id = base_next_table_id;
 
     let mut current_chunk: Vec<(Vec<u8>, MemtableEntry)> = Vec::new();
     let mut current_bytes = 0u64;
@@ -1449,12 +1482,11 @@ fn run_compaction_on_level(
         let approx_len = 17 + k.len() as u64 + val_len as u64;
 
         if current_bytes >= target_size && !current_chunk.is_empty() {
+            let out_id = alloc_table_id(next_table_id_alloc, base_next_table_id);
             if new_tables.is_empty() && failpoint == Some("crash_mid_output_tmp") {
-                inject_mid_output_tmp_failpoint(scratch, next_out_id)?;
+                inject_mid_output_tmp_failpoint(scratch, out_id)?;
             }
 
-            let out_id = next_out_id;
-            next_out_id += 1;
             let meta = SstableWriter::write_from_entries_with_bloom(
                 current_chunk.iter().map(|(k, e)| (k.as_slice(), e)),
                 out_id,
@@ -1473,11 +1505,11 @@ fn run_compaction_on_level(
     }
 
     if !current_chunk.is_empty() {
+        let out_id = alloc_table_id(next_table_id_alloc, base_next_table_id);
         if new_tables.is_empty() && failpoint == Some("crash_mid_output_tmp") {
-            inject_mid_output_tmp_failpoint(scratch, next_out_id)?;
+            inject_mid_output_tmp_failpoint(scratch, out_id)?;
         }
 
-        let out_id = next_out_id;
         let meta = SstableWriter::write_from_entries_with_bloom(
             current_chunk.iter().map(|(k, e)| (k.as_slice(), e)),
             out_id,
@@ -1511,19 +1543,6 @@ fn run_compaction_on_level(
     // 3. Acquire manifest write lock only for the final atomic MANIFEST swap.
     let mut summary = {
         let mut manifest = manifest_lock.write().unwrap();
-        if manifest.next_table_id != base_next_table_id {
-            // A concurrent foreground flush allocated table IDs while compaction I/O ran;
-            // discard uncommitted outputs so table IDs never collide and let caller retry.
-            for meta in &new_tables {
-                if let Ok(p) = scratch.resolve_and_validate(sst_file_name(meta.table_id)) {
-                    if scratch.fs().exists(&p) {
-                        let _ = scratch.fs().remove_file(&p);
-                    }
-                }
-            }
-            let _ = scratch.fs().sync_dir(scratch.root());
-            return Ok(None);
-        }
         manifest.apply_compaction(level, target_level, &input_table_ids, new_tables, scratch)?
     };
     summary.keys_dropped = keys_dropped;
