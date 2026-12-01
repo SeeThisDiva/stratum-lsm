@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     db.put(b"user:1".to_vec(), b"alice".to_vec())?;
     assert_eq!(db.get(b"user:1")?, Some(b"alice".to_vec()));
 
-    let rows: Vec<_> = db.scan(b"user:"..b"user;").collect();
+    let rows: Vec<_> = db.scan(b"user:".as_slice()..b"user;".as_slice())?.collect();
     assert_eq!(rows.len(), 1);
     db.delete(b"user:1".to_vec())?;
     Ok(())
@@ -32,18 +32,20 @@ In **Sync mode** (`WalSyncPolicy::SyncAll` or `SyncData`), `put` and `delete` re
 ## Honest Limitations
 
 - **Simulated vs. physical disk:** `SimFs` models durable vs. pending page-cache bytes and unsynced directory entries; 1M `SimFs` crash cycles test the engine against that crash model, not physical disk firmware.
-- **Target OS (`Linux ext4` vs. Windows):** `std::fs::File::open` on a directory fails on Windows, so `sync_directory` is a no-op on non-Unix hosts. The 10,000-cycle process-kill run below executed on Windows 11 NTFS (`x86_64`); Linux `ext4` CI is configured in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [scripts/run_wsl2_tests.sh](scripts/run_wsl2_tests.sh).
+- **Target OS (`Linux ext4` vs. Windows):** `std::fs::File::open` on a directory fails on Windows, so `sync_directory` is a no-op on non-Unix hosts. Real-disk durability targets Linux `ext4` and is verified on Linux `ext4` in CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/ext4-fuzz-and-bench.yml`](.github/workflows/ext4-fuzz-and-bench.yml)); [scripts/run_wsl2_tests.sh](scripts/run_wsl2_tests.sh) supports local WSL2 `ext4` runs.
 - **Storage & concurrency:** Blocks are uncompressed (`~1.08x` post-compaction space amplification) and writes serialize through `&mut self` with synchronous foreground memtable flushes.
 
 ## Verification & Benchmark Highlights
 
 | Suite / Workload | Scope & Conditions | Key Result |
 |---|---|---|
-| **Simulated-Disk Fuzzer (`SimFs`)** | `1,000,000` crash-restart cycles (`409,636` injected faults, `100,000` idempotency checks) | `0` lost ACKed writes, `0` torn-record failures (`118.05s`) |
+| **Process-Kill Fuzzer** | `10,000` real child kills/aborts across all `9` failpoint hooks (**Linux `ext4`**, `800` Inv-6 checks) | `0` lost ACKed writes across `21,236` ACKed ops (`46.61s`) |
+| **Simulated-Disk Fuzzer (`SimFs`)** | `1,000,000` crash-restart cycles (`409,636` faults, `100,000` Inv-6 checks; `100k` re-verified on Linux `ext4`) | `0` lost ACKed writes, `0` torn-record failures (`118.05s`) |
 | **`fsync`-Omission Mutation Check** | Deliberate `fsync` omission at WAL, SSTable, Manifest, and Directory sites | **`4/4` mutations caught** in `1` trial each |
-| **Process-Kill Fuzzer** | `10,000` real child kills/aborts across all `9` failpoint hooks *(Windows 11 NTFS host)* | `0` lost ACKed writes across `20,006` ACKed ops |
-| **Sync Writes (`2,000` ops, `SyncData`)** | Native Rust (`CountingFs`-verified `2,000` barriers) on Windows 11 NTFS | `1,988.4 ops/s` (`p50=482.4 µs`, `p99=792.4 µs`) |
-| **Missing-Key Reads (`10,000` queries)** | `10`-bpk handcrafted Bloom filters pinned in memory | `268,032.6 ops/s` (`0.811%` FPR, `99%+` I/O saved) |
+| **Sync Writes (`2,000` ops, `SyncData`)** | Native Rust (`CountingFs`-verified `2,000` barriers) on **Linux `ext4`** | `5,670.4 ops/s` (`p50=160.2 µs`, `p99=341.5 µs`) |
+| **Positive Point Reads (`10,000` ops)** | Index + bounded 4,096-block cache across `20,000` keys on **Linux `ext4`** | `346,365.7 ops/s` (`p50=0.7 µs`, `p99=15.9 µs`) |
+| **Missing-Key Reads (`10,000` ops)** | `10`-bpk handcrafted Bloom filters pinned in memory on **Linux `ext4`** | `5,439,471.2 ops/s` (`0.831%` FPR, `0` `.sst` opens) |
+| **Reads During Compaction (`5,000` ops)** | Lock-free compaction I/O (`5,000/5,000` concurrent overlap) on **Linux `ext4`** | `345,087.8 ops/s` (`p50=1.1 µs`, `max=316.9 µs`) |
 
 ## Documentation
 

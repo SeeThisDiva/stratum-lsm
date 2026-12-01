@@ -36,7 +36,8 @@ The process-kill harness spawns a child worker inside a `.lsm-scratch`-guarded `
 8. `compaction_after_manifest_before_input_delete`
 9. `recovery_mid_replay`
 
-- **Observed release run (`10,000` cycles, seed `0x5eedcafe20260001`):** `9,900` random kills + `100` deterministic failpoints (`10–12` hits per hook), `809` idempotency checks, `20,006` ACKed ops, **`0` lost ACKed writes**, **`0` torn-record failures** (`195.041s`). Executed on Windows 11 NTFS (`x86_64`), where `sync_directory` is a no-op; Linux `ext4` validation is configured in CI and `scripts/run_wsl2_tests.sh`.
+- **Observed Linux `ext4` release run (`10,000` cycles, seed `0x5eedcafe20260001`):** Executed on Ubuntu (`Linux 7.0.0-1020-azure`, `/dev/root` `ext4`, `rustc 1.100.1`), where `sync_directory` issues physical POSIX `fsync` on directories: `9,900` random child kills + `100` deterministic `std::process::abort()` failpoints (`wal_after_header_before_body`: `11`, `wal_after_body_before_fsync`: `11`, `wal_after_fsync_before_return`: `11`, `sstable_mid_write`: `12`, `after_sstable_before_manifest`: `11`, `manifest_after_rename_before_dir_sync`: `11`, `compaction_after_output_before_manifest`: `11`, `compaction_after_manifest_before_input_delete`: `11`, `recovery_mid_replay`: `11`), `800` Invariant-6 idempotency checks, `21,236` ACKed ops (`15,210` puts, `6,026` deletes), **`0` lost ACKed writes**, **`0` torn-record recovery failures** (`46.613s`).
+- **Observed Linux `ext4` `SimFs` verification (`100,000` cycles, seed `0x5eedca9e20260003`):** `110,000` simulated crashes (`10,000` Invariant-6 checks), `150,054` ops, `40,750` injected faults, `0` lost acknowledged writes, `0` torn-record failures (`2.56s`), plus **`4/4` `fsync`-omission mutations caught** in the same workflow run.
 
 ## 4. Six Crash-Durability Invariants (`src/oracle.rs`)
 
