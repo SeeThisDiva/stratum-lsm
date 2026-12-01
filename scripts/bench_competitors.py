@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 8 Head-to-Head Competitor Benchmark Runner (RocksDB & LMDB).
+"""Head-to-Head Competitor Benchmark Runner (RocksDB & LMDB).
 
 Uses the exact same XorShift64 seed (0x5EED_BEEF_2026_0008), 16-byte keys,
 256-byte values, and workload shapes as `src/bin/bench.rs`, enforcing
@@ -98,13 +98,13 @@ def compute_latency_stats(nanos: list[int]) -> dict[str, float | int]:
 
 
 def create_scratch(tag: str) -> Path:
-    root = Path(tempfile.gettempdir()) / f"stratum_phase8_comp_{tag}_{os.getpid()}"
+    root = Path(tempfile.gettempdir()) / f"stratum_bench_comp_{tag}_{os.getpid()}"
     if root.exists():
         if not (root / SENTINEL_NAME).is_file():
             raise RuntimeError(f"Refusing to remove non-scratch dir: {root}")
         shutil.rmtree(root, ignore_errors=False)
     root.mkdir(parents=True, exist_ok=True)
-    (root / SENTINEL_NAME).write_text("stratum-lsm-phase8-competitor-scratch\n", encoding="utf-8")
+    (root / SENTINEL_NAME).write_text("stratum-lsm-bench-competitor-scratch\n", encoding="utf-8")
     return root
 
 
@@ -818,13 +818,13 @@ def bench_lmdb(quick: bool) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Phase 8 Competitor Benchmark Suite (RocksDB & LMDB)")
+    parser = argparse.ArgumentParser(description="Competitor Benchmark Suite (RocksDB & LMDB)")
     parser.add_argument("--quick", action="store_true", help="Run fast smoke benchmark counts")
     parser.add_argument("--json", type=str, default=None, help="Optional JSON output path")
     args = parser.parse_args()
 
     print(
-        f"=== Phase 8 Competitor Benchmark Suite (RocksDB {rocksdict.__version__ if hasattr(rocksdict, '__version__') else 'rocksdict'} & "
+        f"=== Competitor Benchmark Suite (RocksDB {rocksdict.__version__ if hasattr(rocksdict, '__version__') else 'rocksdict'} & "
         f"LMDB {lmdb.version()}, OS={platform.system()} {platform.release()}, mode={'quick' if args.quick else 'full'}) ==="
 )
     all_results: list[dict[str, Any]] = []

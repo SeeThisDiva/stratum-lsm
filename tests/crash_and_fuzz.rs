@@ -1120,7 +1120,7 @@ mod process_kill {
     use stratum_lsm::testing::spawn_child_with_retry as spawn_with_retry;
     #[allow(unused_imports)]
     use stratum_lsm::testing::*;
-    // Integration test suite for the Phase 7 Process-Kill Fuzzer.
+    // Integration test suite for the Process-Kill Fuzzer.
     //
     // Exercises `fuzz_worker` inside verified `ScratchDir` sandboxes managed strictly
     // via `ChildProcessGuard` (`kill_and_wait` and `wait`), covering:
@@ -1603,7 +1603,7 @@ mod sim_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
+    fn stress_multi_crash_chain_during_recovery_after_wal_flush_compaction() {
         let seeds = [
             0x1010_2020_3030_4040u64,
             0xBEEF_CAFE_0000_0002u64,
@@ -1620,7 +1620,7 @@ mod sim_fault_injection {
             let mut rng = XorShift64::new(seed);
             let sim = SimFs::new();
             let scratch = ScratchDir::create_with_fs(
-                format!("challenger_multicrash_{:#x}", seed),
+                format!("stress_multicrash_{:#x}", seed),
                 Arc::new(sim.clone()),
             )
             .expect("create SimFs scratch");
@@ -1767,9 +1767,9 @@ mod sim_fault_injection {
     /// and then `compact_all()` runs before any flush, persisting `active_wal_segment = N+1` to disk
     /// before segment `N`'s records were flushed to an SSTable?
     #[test]
-    fn challenger_repro_wal_rotation_before_manifest_then_compaction_loses_acknowledged_wal() {
+    fn stress_repro_wal_rotation_before_manifest_then_compaction_loses_acknowledged_wal() {
         let sim = SimFs::new();
-        let scratch = ScratchDir::create_with_fs("challenger_wal_bump_bug", Arc::new(sim.clone()))
+        let scratch = ScratchDir::create_with_fs("stress_wal_bump_bug", Arc::new(sim.clone()))
             .expect("create scratch");
         let flush_threshold = 256;
         let mut oracle = ReferenceOracle::new();
@@ -1835,11 +1835,10 @@ mod sim_fault_injection {
     /// and before `MANIFEST` is updated. After crash -> reopen (with raised quota) -> `compact_all()`
     /// -> crash -> reopen, previously acknowledged writes in segment `N` are permanently lost!
     #[test]
-    fn challenger_repro_pure_api_quota_flush_then_compaction_loses_acknowledged_wal() {
+    fn stress_repro_pure_api_quota_flush_then_compaction_loses_acknowledged_wal() {
         let sim = SimFs::new();
-        let scratch =
-            ScratchDir::create_with_fs("challenger_pure_api_wal_bug", Arc::new(sim.clone()))
-                .expect("create scratch");
+        let scratch = ScratchDir::create_with_fs("stress_pure_api_wal_bug", Arc::new(sim.clone()))
+            .expect("create scratch");
         let flush_threshold = 4096;
         let mut oracle = ReferenceOracle::new();
         let all_keys = vec![b"k_flushed".to_vec(), b"k_ack_in_wal2".to_vec()];
@@ -1915,7 +1914,7 @@ mod sim_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_simfs_unsynced_set_len_overwrite_rename_unlink_across_seeds() {
+    fn stress_simfs_unsynced_set_len_overwrite_rename_unlink_across_seeds() {
         let mut saw_trunc_revert = false;
         let mut saw_trunc_apply = false;
         let mut saw_overwrite_effect = false;
@@ -2035,13 +2034,13 @@ mod sim_fault_injection {
     }
 
     #[test]
-    fn challenger_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilience() {
+    fn stress_lsm_engine_wal_set_len_overwrite_and_orphan_rename_crash_resilience() {
         let flush_threshold = 384;
         for seed in [0xA1u64, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x17, 0x28] {
             let mut rng = XorShift64::new(seed);
             let sim = SimFs::new();
             let scratch = ScratchDir::create_with_fs(
-                format!("challenger_edge_lsm_{:#x}", seed),
+                format!("stress_edge_lsm_{:#x}", seed),
                 Arc::new(sim.clone()),
             )
             .expect("create scratch");
@@ -2162,10 +2161,10 @@ mod sim_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_multilevel_l0_l1_l2_tombstone_shadowing_no_resurrection_under_simfs() {
+    fn stress_multilevel_l0_l1_l2_tombstone_shadowing_no_resurrection_under_simfs() {
         let sim = SimFs::new();
         let scratch =
-            ScratchDir::create_with_fs("challenger_l0_l1_l2_tombstones", Arc::new(sim.clone()))
+            ScratchDir::create_with_fs("stress_l0_l1_l2_tombstones", Arc::new(sim.clone()))
                 .expect("create scratch");
 
         let flush_threshold = 220;
@@ -2276,9 +2275,9 @@ mod sim_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_scratch_dir_quota_overflow_and_sentinel_survival_across_crash() {
+    fn stress_scratch_dir_quota_overflow_and_sentinel_survival_across_crash() {
         let sim = SimFs::new();
-        let scratch = ScratchDir::create_with_fs("challenger_quota_db", Arc::new(sim.clone()))
+        let scratch = ScratchDir::create_with_fs("stress_quota_db", Arc::new(sim.clone()))
             .expect("create scratch")
             .with_quota(900);
 
@@ -2317,7 +2316,7 @@ mod sim_fault_injection {
 
         // 2. Engine-level QuotaExceeded during flush/put -> immediate crash -> recover without panic/corruption
         let quota_scratch =
-            ScratchDir::create_with_fs("challenger_engine_quota", Arc::new(sim.clone()))
+            ScratchDir::create_with_fs("stress_engine_quota", Arc::new(sim.clone()))
                 .expect("create engine quota scratch")
                 .with_quota(1200);
         let flush_threshold = 220;
@@ -2385,7 +2384,7 @@ mod sim_fault_injection {
 
     fn run_multilevel_omit_sync_trial(omit_cfg: SimFsOmitSync, seed: u64) -> Result<(), String> {
         let sim = SimFs::new();
-        let scratch = ScratchDir::create_with_fs("challenger_4site_ml", Arc::new(sim.clone()))
+        let scratch = ScratchDir::create_with_fs("stress_4site_ml", Arc::new(sim.clone()))
             .map_err(|e| format!("create scratch failed: {}", e))?;
 
         let flush_threshold = if omit_cfg.omit_wal_sync {
@@ -2462,7 +2461,7 @@ mod sim_fault_injection {
     }
 
     #[test]
-    fn challenger_4_site_omit_sync_multilevel_compaction_zero_blind_spots() {
+    fn stress_4_site_omit_sync_multilevel_compaction_zero_blind_spots() {
         // Clean control must pass 100% across 8 seeds with full L0->L1->L2 compaction
         for trial in 1..=8u64 {
             let seed = trial.wrapping_mul(0x517C_C1B7_2722_0A95) ^ 0xCAFE_0001;
@@ -2542,12 +2541,12 @@ mod kill_fault_injection {
 
     use stratum_lsm::{LsmEngine, ScratchDir};
 
-    static CHALLENGER_COUNTER: AtomicUsize = AtomicUsize::new(1);
+    static STRESS_COUNTER: AtomicUsize = AtomicUsize::new(1);
 
     fn unique_scratch_dir(tag: &str) -> PathBuf {
-        let id = CHALLENGER_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let id = STRESS_COUNTER.fetch_add(1, Ordering::SeqCst);
         std::env::temp_dir().join(format!(
-            "stratum_challenger_kill_{}_{}_{}",
+            "stratum_kill_stress_{}_{}_{}",
             tag,
             std::process::id(),
             id
@@ -2848,12 +2847,12 @@ mod kill_fault_injection {
     }
 
     #[test]
-    fn challenger_multi_hit_failpoints_hit_2() {
+    fn stress_multi_hit_failpoints_hit_2() {
         run_multi_hit_failpoints(2);
     }
 
     #[test]
-    fn challenger_multi_hit_failpoints_hit_3() {
+    fn stress_multi_hit_failpoints_hit_3() {
         run_multi_hit_failpoints(3);
     }
 
@@ -2862,7 +2861,7 @@ mod kill_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_wal_after_header_before_body_physical_tail_truncation() {
+    fn stress_wal_after_header_before_body_physical_tail_truncation() {
         let worker = worker_bin();
         let dir = unique_scratch_dir("wal_tail_trunc");
         let scratch = ScratchDir::create(&dir).expect("create scratch");
@@ -3150,7 +3149,7 @@ mod kill_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_child_process_guard_edge_cases() {
+    fn stress_child_process_guard_edge_cases() {
         let worker = worker_bin();
 
         // 3a: Killing an active streaming worker, double kill_and_wait, wait, kill
@@ -3363,7 +3362,7 @@ mod kill_fault_injection {
     }
 
     #[test]
-    fn challenger_partial_unterminated_stdout_never_miscounted_as_ack() {
+    fn stress_partial_unterminated_stdout_never_miscounted_as_ack() {
         let full_put_ack = "ACK 1 PUT 6b31 7631\n";
         let full_del_ack = "ACK 2 DEL 6b31\n";
 
@@ -3452,7 +3451,7 @@ mod kill_fault_injection {
     // ============================================================================
 
     #[test]
-    fn challenger_high_churn_fuzz_kill_smoke() {
+    fn stress_high_churn_fuzz_kill_smoke() {
         let bin = kill_fuzzer_bin();
         let worker = worker_bin();
         let scratch_base = unique_scratch_dir("high_churn_smoke");
@@ -3514,8 +3513,7 @@ mod e2e_crash {
     use stratum_lsm::testing::spawn_child_with_retry as spawn_with_retry;
     #[allow(unused_imports)]
     use stratum_lsm::testing::*;
-    // Opaque-box requirement-driven End-to-End (E2E) test suite for Phase 7
-    // (Crash-Durability Fuzzers and `fsync`-Omission Mutation Check).
+    // Opaque-box requirement-driven End-to-End (E2E) test suite for // (Crash-Durability Fuzzers and `fsync`-Omission Mutation Check).
     //
     // Covers Tiers 1–4 using only public `stratum_lsm` APIs and CLI binaries,
     // enforcing `#![forbid(unsafe_code)]` and Rust standard library only.
@@ -3535,12 +3533,7 @@ mod e2e_crash {
 
     fn unique_e2e_dir(tag: &str) -> PathBuf {
         let id = E2E_COUNTER.fetch_add(1, Ordering::SeqCst);
-        std::env::temp_dir().join(format!(
-            "stratum_e2e_phase7_{}_{}_{}",
-            tag,
-            std::process::id(),
-            id
-        ))
+        std::env::temp_dir().join(format!("stratum_e2e_{}_{}_{}", tag, std::process::id(), id))
     }
 
     fn exe_suffix(name: &str) -> String {
@@ -3799,7 +3792,7 @@ mod e2e_crash {
             stderr
         );
         assert!(
-            stdout.contains("=== Phase 7 Process-Kill Fuzzer Summary ==="),
+            stdout.contains("=== Process-Kill Fuzzer Summary ==="),
             "missing summary header in stdout:\n{}",
             stdout
         );
@@ -5112,7 +5105,7 @@ mod e2e_crash {
 
 mod bench_smoke {
     use stratum_lsm::testing::*;
-    // Integration tests for Phase 8 telemetry (`CountingFs`), `WalSyncPolicy`,
+    // Integration tests for telemetry (`CountingFs`), `WalSyncPolicy`,
     // Space/Write Amplification (`SAF`/`WAF`), and the `bench` CLI harness.
 
     use std::fs;
@@ -5129,7 +5122,7 @@ mod bench_smoke {
         let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
         let mut dir = std::env::temp_dir();
         dir.push(format!(
-            "stratum_phase8_test_{}_{}_{}",
+            "stratum_bench_test_{}_{}_{}",
             name,
             std::process::id(),
             id
@@ -5142,11 +5135,11 @@ mod bench_smoke {
     }
 
     #[test]
-    fn test_counting_fs_rule7_fsync_verification() {
+    fn test_counting_fs_barrier_fsync_verification() {
         let ops = 25usize;
 
         // 1. SyncAll must issue >= N sync_all calls and 0 per-op sync_data calls
-        let (dir_all, scratch_all, count_all) = unique_scratch("rule7_sync_all");
+        let (dir_all, scratch_all, count_all) = unique_scratch("barrier_sync_all");
         {
             let mut engine = LsmEngine::open_with_sync_policy(
                 scratch_all.clone(),
@@ -5161,8 +5154,8 @@ mod bench_smoke {
             for i in 0..ops {
                 engine
                     .put(
-                        format!("rule7_k_{:04}", i).into_bytes(),
-                        format!("rule7_v_{:04}", i).into_bytes(),
+                        format!("barrier_k_{:04}", i).into_bytes(),
+                        format!("barrier_v_{:04}", i).into_bytes(),
                     )
                     .expect("put SyncAll");
             }
@@ -5179,7 +5172,7 @@ mod bench_smoke {
         let _ = fs::remove_dir_all(&dir_all);
 
         // 2. SyncData must issue >= N sync_data calls
-        let (dir_data, scratch_data, count_data) = unique_scratch("rule7_sync_data");
+        let (dir_data, scratch_data, count_data) = unique_scratch("barrier_sync_data");
         {
             let mut engine = LsmEngine::open_with_sync_policy(
                 scratch_data.clone(),
@@ -5194,8 +5187,8 @@ mod bench_smoke {
             for i in 0..ops {
                 engine
                     .put(
-                        format!("rule7_k_{:04}", i).into_bytes(),
-                        format!("rule7_v_{:04}", i).into_bytes(),
+                        format!("barrier_k_{:04}", i).into_bytes(),
+                        format!("barrier_v_{:04}", i).into_bytes(),
                     )
                     .expect("put SyncData");
             }
@@ -5212,7 +5205,7 @@ mod bench_smoke {
         let _ = fs::remove_dir_all(&dir_data);
 
         // 3. WalSyncPolicy::None must issue 0 per-op WAL sync calls until explicit sync/flush
-        let (dir_none, scratch_none, count_none) = unique_scratch("rule7_none");
+        let (dir_none, scratch_none, count_none) = unique_scratch("barrier_none");
         {
             let mut engine = LsmEngine::open_with_sync_policy(
                 scratch_none.clone(),
@@ -5227,8 +5220,8 @@ mod bench_smoke {
             for i in 0..ops {
                 engine
                     .put(
-                        format!("rule7_k_{:04}", i).into_bytes(),
-                        format!("rule7_v_{:04}", i).into_bytes(),
+                        format!("barrier_k_{:04}", i).into_bytes(),
+                        format!("barrier_v_{:04}", i).into_bytes(),
                     )
                     .expect("put None");
             }
@@ -5247,7 +5240,7 @@ mod bench_smoke {
             .enumerate()
         {
             let sim_fs = Arc::new(SimFs::new());
-            let root = PathBuf::from(format!("/__sim__/phase8_sync_policy_{}", idx));
+            let root = PathBuf::from(format!("/__sim__/sync_policy_{}", idx));
             let scratch = ScratchDir::create_with_fs(&root, sim_fs.clone()).expect("sim scratch");
 
             let mut engine =
@@ -5347,11 +5340,11 @@ mod bench_smoke {
     #[test]
     fn test_bench_cli_quick_mode() {
         let mut scratch_dir = std::env::temp_dir();
-        scratch_dir.push(format!("stratum_phase8_cli_test_{}", std::process::id()));
+        scratch_dir.push(format!("stratum_bench_cli_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&scratch_dir);
         let scratch = ScratchDir::create(&scratch_dir).expect("create test scratch");
         let json_path = scratch
-            .resolve_and_validate("phase8_quick.json")
+            .resolve_and_validate("bench_quick.json")
             .expect("resolve json path");
 
         // Compile/locate bench binary and run `--quick --json <json_path>`

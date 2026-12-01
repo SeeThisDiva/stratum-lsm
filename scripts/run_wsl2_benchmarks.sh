@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # scripts/run_wsl2_benchmarks.sh
-# Phase 8 Benchmark Runner for stratum-lsm vs RocksDB & LMDB on Linux WSL2 ext4.
+# Benchmark Runner for stratum-lsm vs RocksDB & LMDB on Linux WSL2 ext4.
 #
-# Enforces the durability specification & §9:
+# Requirements:
 # - Must execute on native Linux ext4 (never /mnt/c or drvfs/9p).
 # - Installs Python competitor packages only into a temporary /tmp venv.
 # ==============================================================================
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 echo "========================================================================"
-echo "stratum-lsm Phase 8: Linux ext4 Benchmark Suite (stratum-lsm vs RocksDB & LMDB)"
+echo "stratum-lsm: Linux ext4 Benchmark Suite (stratum-lsm vs RocksDB & LMDB)"
 echo "========================================================================"
 
 CURRENT_DIR="$(pwd)"
@@ -29,8 +29,8 @@ if command -v stat >/dev/null 2>&1; then
     echo "Filesystem type: ${FS_TYPE:-unknown}"
 fi
 
-OUT_DIR="${TMPDIR:-/tmp}/stratum_phase8_results_$$"
-VENV_DIR="${TMPDIR:-/tmp}/stratum_phase8_venv_$$"
+OUT_DIR="${TMPDIR:-/tmp}/stratum_bench_results_$$"
+VENV_DIR="${TMPDIR:-/tmp}/stratum_bench_venv_$$"
 mkdir -p "${OUT_DIR}"
 
 cleanup() {
@@ -39,14 +39,14 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[1/3] Building and running stratum-lsm native release benchmark (bench)..."
-cargo run --release --bin bench -- --json "${OUT_DIR}/phase8_sss.json"
+cargo run --release --bin bench -- --json "${OUT_DIR}/stratum_bench.json"
 
 if command -v python3 >/dev/null 2>&1; then
     echo "[2/3] Setting up isolated temp venv for RocksDB (rocksdict) & LMDB..."
     python3 -m venv "${VENV_DIR}"
     "${VENV_DIR}/bin/pip" install --quiet lmdb rocksdict
     echo "[3/3] Running head-to-head competitor benchmarks..."
-    "${VENV_DIR}/bin/python" scripts/bench_competitors.py --json "${OUT_DIR}/phase8_competitors.json"
+    "${VENV_DIR}/bin/python" scripts/bench_competitors.py --json "${OUT_DIR}/competitors_bench.json"
     echo "JSON reports saved under: ${OUT_DIR}"
 else
     echo "python3 not found; skipped competitor benchmark."

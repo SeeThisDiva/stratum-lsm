@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod sstable {
-    // Comprehensive unit and adversarial tests for Phase 3 SSTable writer, reader,
+    // Comprehensive unit and adversarial tests for SSTable writer, reader,
     // block index, and per-block Castagnoli CRC32C verification.
 
     use std::fs::{self, OpenOptions};
@@ -631,7 +631,7 @@ mod sstable_bloom_io {
         );
 
         println!(
-        "\n=== Phase 6 Head-to-Head Bloom Filter Read I/O Telemetry (10,000 missing-key point lookups across 8 SSTables / 4,000 keys) ===\n\
+        "\n=== Bloom Filter Read I/O Telemetry (10,000 missing-key point lookups across 8 SSTables / 4,000 keys) ===\n\
          Without Bloom Filters : sstables_opened = {}, data_blocks_read = {}, data_bytes_read = {} ({:.2} MiB)\n\
          With Bloom Filters    : sstables_opened = {}, data_blocks_read = {}, data_bytes_read = {} ({:.2} MiB)\n\
          Bloom Filter Probes   : checks = {}, negatives (skipped) = {}, false_positives = {}, empirical_fpr = {:.4}%\n\
@@ -795,7 +795,7 @@ mod sstable_bloom_io {
 }
 
 mod manifest_flush {
-    // Comprehensive tests for Phase 3 Manifest persistence, atomic Memtable flush,
+    // Comprehensive tests for Manifest persistence, atomic Memtable flush,
     // crash-stage atomicity (old state vs new state, never mixed), and orphan cleanup.
 
     use std::fs;

@@ -1,4 +1,4 @@
-//! Phase 7 Process-Kill Fuzzer Harness .
+//! Process-Kill Fuzzer Harness.
 //!
 //! Spawns `fuzz_worker` inside dedicated `ScratchDir` sandboxes (`.lsm-scratch` verified),
 //! tracks `BEGIN`/`ACK` IPC messages over `stdout` pipes, kills children both randomly via
@@ -804,7 +804,7 @@ fn main() {
         Ok(summary) => {
             let elapsed = started.elapsed();
             let total_acks = summary.total_acked_puts + summary.total_acked_dels;
-            println!("=== Phase 7 Process-Kill Fuzzer Summary ===");
+            println!("=== Process-Kill Fuzzer Summary ===");
             println!(
                 "Seed:                          0x{:016x} ({})",
                 cfg.seed, cfg.seed
@@ -845,7 +845,7 @@ fn main() {
             }
         }
         Err(err) => {
-            eprintln!("PHASE 7 PROCESS-KILL FUZZER FAILED!");
+            eprintln!("PROCESS-KILL FUZZER FAILED!");
             eprintln!(
                 "Reproduce with: --seed {} --cycles {}",
                 cfg.seed, cfg.cycles

@@ -1,4 +1,4 @@
-//! Phase 4 LSM-Tree Storage Engine & Newest-First Read/Scan Path.
+//! Unified LSM-Tree Storage Engine & Newest-First Read/Scan Path.
 //!
 //! Integrates `Memtable`, `WalWriter` / `WalRecovery`, `SstableWriter` / `SstableReader`,
 //! and `Manifest` into a cohesive crash-durable storage engine (`LsmEngine`):
