@@ -1918,8 +1918,7 @@ mod compaction_stress {
         let manifest = engine.manifest();
 
         // Verify non-overlapping invariant for all levels > 0
-        for lvl in 1..manifest.levels.len() {
-            let tables = &manifest.levels[lvl];
+        for (lvl, tables) in manifest.levels.iter().enumerate().skip(1) {
             for w in tables.windows(2) {
                 let prev = &w[0];
                 let next = &w[1];

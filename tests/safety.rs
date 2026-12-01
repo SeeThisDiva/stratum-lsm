@@ -1104,7 +1104,7 @@ mod stress {
         #[cfg(windows)]
         let symlink_created = std::os::windows::fs::symlink_dir(&outside_dir, &link_path).is_ok();
         #[cfg(unix)]
-        let symlink_created = std::os::unix::fs::symlink_dir(&outside_dir, &link_path).is_ok();
+        let symlink_created = std::os::unix::fs::symlink(&outside_dir, &link_path).is_ok();
 
         if symlink_created {
             // Now try to resolve through the symlink to read/write outside
